@@ -73,6 +73,7 @@ body:has(#adminPanel:not(.hidden)) .ft-ecuador-flag{position:absolute}
 <button data-section="documentos">📄 Documentos</button>
 <button data-section="pagos">💰 Pagos</button>
 <button data-section="mensajes">📲 Mensajes WhatsApp</button>
+<button data-section="videollamadas">📹 Videollamadas</button>
 <button data-section="cancelaciones">🚨 Cancelaciones</button>
 <button data-section="seguridad">🛡️ Centro de seguridad</button>
 <button id="btnSalir" class="secondary">Cerrar sesión</button>
@@ -107,6 +108,19 @@ body:has(#adminPanel:not(.hidden)) .ft-ecuador-flag{position:absolute}
 <div id="section-documentos" class="panel hidden"><h3>Documentos por revisar</h3><p class="note">Avisar 15 días antes del vencimiento; bloquear al día siguiente del vencimiento si no existe renovación verificada. El bloqueo real debe ejecutarse en Supabase.</p><div id="listaDocumentos"></div></div>
 <div id="section-pagos" class="panel hidden"><h3>Pagos de conductores</h3><p class="note">Ingreso único USD 20. Cuota USD 15 por 168 horas desde el 1 de diciembre de 2026. La carga de un comprobante NO verifica el pago.</p><div id="listaPagos"></div></div>
 <div id="section-mensajes" class="panel hidden"><h3>Mensajes WhatsApp</h3><p class="note">Envía desde WhatsApp Business 0963171259 a una persona que haya escrito recientemente a la Central.</p><label>Destinatario<input id="waPhone" inputmode="tel" placeholder="09xxxxxxxx"></label><label>Tipo de mensaje<select id="waTemplate"></select></label><label>Mensaje<textarea id="waText" rows="12" maxlength="3500"></textarea></label><button id="waOpen" type="button">Enviar por WhatsApp oficial</button><p id="waMessage" class="message" role="status"></p><h3>Estado de envíos de WhatsApp</h3><button id="refreshWaOutbox" type="button">Actualizar estado de mensajes</button><div id="waOutbox"></div></div>
+<section id="section-videollamadas" class="panel hidden" aria-labelledby="videoSupportHeading">
+<h3 id="videoSupportHeading">Videollamadas</h3>
+<p class="note">Abre el chat desde una sesión de WhatsApp Business de FAST TRIP (0963171259) y toca el icono de cámara para iniciar la videollamada.</p>
+<form id="videoSupportForm">
+<label for="videoSupportRole">Tipo de contacto</label>
+<select id="videoSupportRole"><option value="passenger">Pasajeros</option><option value="driver">Conductores</option></select>
+<label for="videoSupportName">Nombre</label>
+<input id="videoSupportName" type="search" required minlength="2" maxlength="100" autocomplete="off">
+<button type="submit">Buscar contacto</button>
+</form>
+<p id="videoSupportStatus" class="message" role="status"></p>
+<div id="videoSupportResults"></div>
+</section>
 <div id="section-cancelaciones" class="panel hidden"><h3>Solicitudes de cancelación</h3><p class="note">El viaje no se cancela hasta aprobarlo en servidor. El sonido solo funciona cuando el navegador permite audio y esta página está activa.</p><button id="enableSound">🔔 Activar sonido</button><button id="silenceSound" class="secondary">Silenciar</button><div id="listaCancelaciones"></div></div>
 <div id="section-seguridad" class="security-layout hidden">
 <section class="panel" aria-labelledby="securityHeading"><h3 id="securityHeading">Centro de seguridad</h3><button id="refreshSecurity" type="button">Actualizar alertas</button><p id="securityRefreshStatus" class="message" role="status" aria-live="polite">Pulsa para consultar incidentes registrados.</p><h3>📍 Historial GPS de viajes</h3><p class="note">Solo se muestran ubicaciones realmente registradas por el conductor. No se inventan rutas ni se garantiza rastreo en segundo plano.</p><button id="refreshGPS" type="button">Consultar historial GPS</button><div id="gpsHistory" class="entry">Pulsa Consultar historial GPS.</div><h3>📍 GPS de jornadas conectadas</h3><button id="refreshShiftGPS" type="button">Consultar GPS de conductores</button><div id="shiftGPSHistory" class="entry">Pulsa Consultar GPS de conductores.</div><h3>🚨 Atención de emergencias</h3><p class="note">Emergencias FAST TRIP: consulta interna de incidentes. No contacta al ECU 911.</p><button id="internalEmergency" type="button">🚨 Ver emergencias FAST TRIP</button><button id="dial911" type="button" class="danger">📞 Llamar al ECU 911</button><p id="emergencyCallStatus" class="message" role="status" aria-live="polite">El botón de ECU 911 solo abre el marcador tras tu confirmación. No llama automáticamente.</p><div id="listaIncidentes"></div></section>
@@ -348,6 +362,62 @@ function setupWhatsApp(){
  $('waOpen').addEventListener('click',sendAdminWhatsApp);
 }
 
+function clearVideoSupportResults(){
+ $('videoSupportResults').replaceChildren();
+ say('videoSupportStatus','');
+}
+
+async function findVideoSupportContacts(event){
+ event.preventDefault();
+ const form=$('videoSupportForm');
+ const button=form.querySelector('button[type="submit"]');
+ const name=$('videoSupportName').value.trim();
+ const role=$('videoSupportRole').value;
+
+ clearVideoSupportResults();
+ if(name.length<2){
+  say('videoSupportStatus','Escribe al menos dos caracteres del nombre.');
+  return;
+ }
+
+ button.disabled=true;
+ say('videoSupportStatus','Buscando contactos…');
+ try{
+  await requireAdmin();
+  const [result,trial]=await Promise.all([
+   client.from('profiles').select('id,full_name,phone').eq('role',role)
+    .ilike('full_name','%'+name+'%').not('phone','is',null)
+    .order('full_name').order('id').limit(30),
+   managePlayTest()
+  ]);
+  if(result.error)throw result.error;
+  if(activeSection!=='videollamadas'||name!==$('videoSupportName').value.trim()||role!==$('videoSupportRole').value)return;
+  const testIds=new Set(trial.requests.map(request=>request.id));
+  const root=$('videoSupportResults');
+
+  for(const profile of result.data){
+   const url=waLink(profile.phone);
+   if(!url||testIds.has(profile.id))continue;
+   const row=entry(root,[profile.full_name,profile.phone]);
+   const link=document.createElement('a');
+   link.href=url;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   link.className='button secondary';
+   link.textContent='Abrir chat para videollamada';
+   row.append(link);
+  }
+  const count=root.children.length;
+  say('videoSupportStatus',count
+   ? count+' '+(count===1?'contacto encontrado.':'contactos encontrados.')+(result.data.length===30?' Escribe un nombre más específico para acotar la búsqueda.':'')
+   : 'No se encontraron contactos con teléfono registrado.');
+ }catch(error){
+  if(activeSection==='videollamadas')say('videoSupportStatus','No se pudo consultar los contactos. '+errorText(error));
+ }finally{
+  button.disabled=false;
+ }
+}
+
 async function sendAdminWhatsApp(){
  const button=$('waOpen'),phone=$('waPhone').value.trim(),text=$('waText').value.trim();
  if(!waLink(phone)||!text||text.length>3500){
@@ -468,7 +538,7 @@ async function renderReservedQrzes(){
   }
  }catch(e){root.textContent=errorText(e);}
 }
-const renderers={pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
+const renderers={pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
 async function section(name){if(!(await admin())){say('adminMessage','Acceso no autorizado.');return;}for(const s of Object.keys(renderers))hide('section-'+s);show('section-'+name);activeSection=name;for(const button of document.querySelectorAll('[data-section]')){if(button.dataset.section===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}await renderers[name]();}
 function showAvailability(available){say('driverStatus','Estado: '+(available?'Conectado':'Desconectado'));$('btnConectar').disabled=available;$('btnDesconectar').disabled=!available;}
 const adminWelcome = $('adminWelcome');
@@ -607,7 +677,10 @@ async function signout(){if(client){const {error}=await client.auth.signOut();if
 async function recoverAdminPassword(){const email=$('loginEmail').value.trim();if(!email){say('loginMessage','Escribe primero tu correo de administrador.');return;}say('loginMessage','Solicitando enlace de recuperación...');try{if(!client){if(!window.supabase)throw new Error('No se cargó el servicio de acceso. Actualiza la página.');client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{detectSessionInUrl:true,autoRefreshToken:true,persistSession:true}});}const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:SITE_URL});if(error)throw error;say('loginMessage','Solicitud enviada. Revisa tu correo y la carpeta de spam.');}catch(e){say('loginMessage','No se pudo solicitar el enlace: '+errorText(e));}}
 $('forgotButton').addEventListener('click',recoverAdminPassword);
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();if(adminIdleExpired)return;say('loginMessage','Verificando acceso...');try{if(!client){if(!window.supabase)throw new Error('Servicio de acceso no disponible. Actualiza la página.');client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});}const {data,error}=await client.auth.signInWithPassword({email:$('loginEmail').value.trim(),password:$('loginPassword').value});if(error)throw error;$('loginPassword').value='';await updateAccess(data.user?.id);}catch(e){say('loginMessage','No se pudo iniciar sesión: '+errorText(e));}});
-async function init(){setupWhatsApp();document.querySelectorAll('.toggle-password').forEach(b=>b.addEventListener('click',()=>{const x=$(b.dataset.target);x.type=x.type==='password'?'text':'password';b.textContent=x.type==='password'?'👁️ Ver':'🙈 Ocultar';}));document.querySelectorAll('.admin-nav [data-section]').forEach(button=>{
+async function init(){setupWhatsApp();
+$('videoSupportForm').addEventListener('submit',findVideoSupportContacts);
+$('videoSupportForm').addEventListener('input',clearVideoSupportResults);
+document.querySelectorAll('.toggle-password').forEach(b=>b.addEventListener('click',()=>{const x=$(b.dataset.target);x.type=x.type==='password'?'text':'password';b.textContent=x.type==='password'?'👁️ Ver':'🙈 Ocultar';}));document.querySelectorAll('.admin-nav [data-section]').forEach(button=>{
  button.addEventListener('click',async()=>{
   const name=button.dataset.section;
   try{
@@ -630,6 +703,8 @@ function startAdminPolling(){
  poller=setInterval(async()=>{try{if(await admin()){void refreshPlayTest();const pending=await client.from('passenger_registration_requests').select('id',{count:'exact',head:true}).eq('status','pending');if(!pending.error)$('passengerAlertBadge').textContent=pending.count?'('+pending.count+' pendientes)':'';if(activeSection==='pasajeros'){await renderPassengerRequests();await renderTeenRequests();}if(activeSection==='cancelaciones')await renderCancellations(true);else{const {data,error}=await client.from('trip_cancellation_requests').select('id').eq('status','pending').limit(100);if(!error){const fresh=(data||[]).some(r=>!previousPending.has(r.id));if(fresh)beep();previousPending=new Set((data||[]).map(r=>r.id));}}}}catch(e){console.warn('Avisos:',e.message);}},20000);
 }
 function stopAdminPolling(){
+ $('videoSupportForm').reset();
+ clearVideoSupportResults();
  clearInterval(poller);
  poller=null;
  activeSection='';
