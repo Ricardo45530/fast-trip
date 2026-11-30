@@ -226,6 +226,8 @@ async function init(){
  const auth={persistSession:true,autoRefreshToken:true,detectSessionInUrl:true};
  if(isPlayTestLink)auth.storageKey='fast-trip-google-play-passenger-session';
  client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth});
+ const syncPlayTest=playTest?.syncEntry();
+ if(isPlayTestLink&&await syncPlayTest)return;
  client.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY'){recovering=true;screen('reset');}else if(event==='SIGNED_IN'&&recovering){screen('reset');}else if(event==='SIGNED_OUT'){passengerFlow.reset();currentUser=null;stopPolling();screen('access');}});
 
  const r=await client.auth.getSession();if(recovering&&r.data?.session){screen('reset');return;}if(isPlayTestLink&&!r.data?.session){await playTest.open(()=>screen('access'));return;}if(r.data?.session&&await checkPassenger())await loadTrips();

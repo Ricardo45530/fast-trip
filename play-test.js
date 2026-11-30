@@ -12,7 +12,8 @@ window.mountFastTripPlayTest = function ({ role, getClient, show, back, onLogin 
  const status = section.querySelector('[role=status]');
  const route = new URLSearchParams(location.search).get('prueba');
  const direct = route === 'directa';
- const invitation = direct ? '00000000-0000-0000-0000-000000000000' : route;
+ const directInvitation = '00000000-0000-0000-0000-000000000000';
+ const invitation = direct ? directInvitation : route;
  const isTestLink = route !== null;
  const storageKey = 'fast-trip-play-test-' + role;
  const invitationPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,7 +25,23 @@ window.mountFastTripPlayTest = function ({ role, getClient, show, back, onLogin 
   location.assign(url);
  }
 
- if (!isTestLink) {
+ async function syncEntry() {
+  let available;
+  try {
+   available = await getClient().rpc('play_test_invitation_open', { p_invite: directInvitation });
+  } catch {
+   return false;
+  }
+  if (available.error) return false;
+  if (isTestLink) {
+   if (available.data !== false) return false;
+   const url = new URL(location.href);
+   url.searchParams.delete('prueba');
+   location.replace(url.href);
+   return true;
+  }
+  if (available.data !== true) return false;
+
   for (const selector of ['#access', '#welcome .welcome-bottom']) {
    const container = document.querySelector(selector);
    if (!container) continue;
@@ -33,9 +50,12 @@ window.mountFastTripPlayTest = function ({ role, getClient, show, back, onLogin 
    button.className = 'gold';
    button.textContent = 'Entrar a la prueba';
    button.onclick = () => useInvitation('directa');
+   if (container.querySelector('[data-play-test-direct]')) continue;
+   button.dataset.playTestDirect = '';
    const heading = container.firstElementChild;
    container.insertBefore(button, heading?.matches('h2') ? heading.nextSibling : heading);
   }
+  return false;
  }
 
  function readSavedDevice() {
@@ -116,5 +136,5 @@ window.mountFastTripPlayTest = function ({ role, getClient, show, back, onLogin 
  }
  enter.onclick = enterTest;
  section.querySelector('[data-back]').onclick = isTestLink ? () => { location.href = location.pathname; } : back;
- return { open, showStatus };
+ return { open, showStatus, syncEntry };
 };
