@@ -52,7 +52,7 @@ body:has(#adminPanel:not(.hidden)) .ft-ecuador-flag{position:absolute}
 <section id="adminPanel" class="panel hidden"><h2>Panel de administración</h2><p>Gestión central FAST TRIP</p><p>WhatsApp Business Central: <a href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">0963171259</a> · Teléfono Administración: <a href="tel:+593963171271">0963171271</a></p>
 <div class="admin-layout">
 <nav class="admin-nav" aria-label="Menú de Administración">
-<button data-section="pruebas">Pruebas de Google Play <span id="playTestBadge"></span></button>
+<button id="adminPlayTestMenu" class="hidden" data-section="pruebas">Pruebas de Google Play <span id="playTestBadge"></span></button>
 <button data-section="sugerencias">💬 Sugerencias</button>
 <button data-section="pasajeros">👤 Pasajeros <span id="passengerAlertBadge"></span></button>
 <button data-section="conductores">🚘 Conductores</button>
@@ -236,6 +236,7 @@ function setPlayTestActionsDisabled(disabled){
 for(const role of Object.keys(PLAY_TEST_ROLES))$(role+'PlayTestRefresh').onclick=()=>refreshPlayTest({announce:true});
 
 function renderPlayTest(data){
+ $('adminPlayTestMenu').classList.toggle('hidden',!data.enabled);
  const enabledCount=data.requests.filter(request=>request.status==='approved').length;
  say('playTestBadge',enabledCount?'('+enabledCount+' con acceso)':'');
  const signature=JSON.stringify(data);
