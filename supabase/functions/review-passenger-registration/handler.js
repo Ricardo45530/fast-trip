@@ -49,6 +49,9 @@ export function registrationReviewHandler(service) {
         if (existing.data && !['pending','approved'].includes(existing.data.status)) return reply(409,'La cuenta está bloqueada o rechazada. Revísala en la lista de pasajeros antes de rehabilitarla.');
       } else {
         const invitation = await service.auth.admin.inviteUserByEmail(email, {data:{full_name:registration.full_name},redirectTo:'https://ricardo45530.github.io/fast-trip/pasajeros/'});
+        if (invitation.error?.code === 'over_email_send_rate_limit' || invitation.error?.status === 429) {
+          return reply(429,'El servicio de correo alcanzó su límite temporal de envíos. La solicitud sigue pendiente. Vuelve a aprobarla más tarde sin repetir el registro.');
+        }
         if (invitation.error || !invitation.data?.user) return reply(502,'No se pudo crear la cuenta y enviar el correo de acceso. La solicitud sigue pendiente; vuelve a intentarlo.');
         account = invitation.data.user;
         invited = true;
