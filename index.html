@@ -8,9 +8,11 @@
 #section-pruebas{text-align:left;scroll-margin-top:50px}
 #section-pruebas h3{margin:0 0 8px}
 #section-pruebas fieldset{border:0;margin:0;padding:0;min-width:0}
-.play-test-summary{margin:14px 0}
-.play-test-summary p{margin:6px 0 0}
-.play-test-role{margin:18px 0 5px}
+.play-test-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0;align-items:start}
+.play-test-columns .card{min-width:0;overflow-wrap:anywhere}
+.play-test-columns h4{margin:0}
+.play-test-count{margin:6px 0 0}
+@media(max-width:560px){.play-test-columns{grid-template-columns:minmax(0,1fr)}}
 .play-test-requests .entry{padding:12px 0}
 .play-test-requests .entry button:first-of-type{margin-left:0}
 body:has(#adminPanel:not(.hidden)) .ft-ecuador-flag{position:absolute}
@@ -46,8 +48,7 @@ body:has(#adminPanel:not(.hidden)) .ft-ecuador-flag{position:absolute}
 <p id="playTestFeedback" class="message" role="status"></p>
 <fieldset id="playTestActions" aria-label="Gestionar solicitudes de prueba">
 <div id="playTestControls"></div>
-<div id="playTestSummary" class="grid play-test-summary"></div>
-<div id="playTestRequests" class="play-test-requests"></div>
+<div id="playTestRequests" class="play-test-columns play-test-requests"></div>
 </fieldset>
 </div>
 <div id="section-pasajeros" class="panel hidden"><section id="passengerPlayTest" class="play-test-inline hidden">
@@ -164,7 +165,10 @@ function appendPlayTestRequests(root,role){
   root.append(empty);
  }
  for(const request of requests){
-  entry(root,[request.full_name,'Celular '+request.phone,PLAY_TEST_STATUSES[request.status]||request.status]);
+  const details=[request.full_name];
+  if(request.phone)details.push('Celular '+request.phone);
+  details.push(PLAY_TEST_STATUSES[request.status]||request.status);
+  entry(root,details);
  }
 }
 function renderPlayTestRequests(){
@@ -172,11 +176,17 @@ function renderPlayTestRequests(){
  const root=$('playTestRequests');
  root.replaceChildren();
  for(const [role,label] of Object.entries(PLAY_TEST_ROLES)){
+  const card=document.createElement('section');
+  card.className='card';
   const heading=document.createElement('h4');
-  heading.className='play-test-role';
-  heading.textContent=label;
-  root.append(heading);
-  appendPlayTestRequests(root,role);
+  heading.textContent=label+' registrados';
+  const count=document.createElement('p');
+  count.className='play-test-count';
+  const enabledCount=playTestData.requests.filter(request=>request.role===role&&request.status==='approved').length;
+  count.textContent=enabledCount+' con acceso';
+  card.append(heading,count);
+  appendPlayTestRequests(card,role);
+  root.append(card);
  }
 }
 function renderInlinePlayTestRequests(){
@@ -202,9 +212,8 @@ function renderPlayTest(data){
  if(signature===playTestSignature)return;
  playTestData=data;
  playTestSignature=signature;
- const controls=$('playTestControls'),summary=$('playTestSummary');
+ const controls=$('playTestControls');
  controls.replaceChildren();
- summary.replaceChildren();
  say('playTestAdminStatus',data.enabled?'Pruebas abiertas por invitación. Los participantes entran directamente con nombre y celular.':'Pruebas cerradas. El registro habitual requiere aprobación.');
  if(data.invitation){
   const invitation=document.createElement('p');
@@ -223,17 +232,6 @@ function renderPlayTest(data){
   if(data.enabled&&!confirm('¿Cerrar las pruebas? Se eliminarán las cuentas y los viajes de esta prueba.'))return;
   await savePlayTest(data.enabled?'close':'open');
  },data.enabled);
- for(const [role,label] of Object.entries(PLAY_TEST_ROLES)){
-  const requests=data.requests.filter(request=>request.role===role);
-  const card=document.createElement('div');
-  card.className='card';
-  const title=document.createElement('strong');
-  title.textContent=label;
-  const count=document.createElement('p');
-  count.textContent=requests.filter(request=>request.status==='approved').length+' con acceso';
-  card.append(title,count);
-  summary.append(card);
- }
  renderPlayTestRequests();
  renderInlinePlayTestRequests();
 }
@@ -587,7 +585,6 @@ function stopAdminPolling(){
  say('playTestBadge','');
  playTestFeedback('');
  $('playTestRequests').replaceChildren();
- $('playTestSummary').replaceChildren();
  for(const role of Object.keys(PLAY_TEST_ROLES)){
   hide(role+'PlayTest');
   $(role+'PlayTestRequests').replaceChildren();
