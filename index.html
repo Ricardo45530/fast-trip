@@ -108,7 +108,7 @@ body:has(#adminPanel:not(.hidden)) .ft-ecuador-flag{position:absolute}
 <div id="section-reservasqrz" class="panel hidden"><h3>Códigos QRZ reservados</h3><p class="note">Después de dos años, solo Administración puede reincorporar al conductor original con su mismo QRZ, tras verificar la nueva unidad. El código nunca se asigna a terceros.</p><div id="listaReservasQRZ"></div></div>\n<div id="section-reservas" class="panel hidden"><h3>Reservas y viajes</h3><div id="listaReservas"></div></div>
 <div id="section-documentos" class="panel hidden"><h3>Documentos por revisar</h3><p class="note">Avisar 15 días antes del vencimiento; bloquear al día siguiente del vencimiento si no existe renovación verificada. El bloqueo real debe ejecutarse en Supabase.</p><div id="listaDocumentos"></div></div>
 <div id="section-pagos" class="panel hidden"><h3>Pagos de conductores</h3><p class="note">Ingreso único USD 20. Cuota USD 15 por 168 horas desde el 1 de diciembre de 2026. La carga de un comprobante NO verifica el pago.</p><div id="listaPagos"></div></div>
-<div id="section-mensajes" class="panel hidden"><h3>Mensajes WhatsApp</h3><p class="note">Envía desde WhatsApp Business 0963171259 a una persona que haya escrito recientemente a la Central.</p><label>Destinatario<input id="waPhone" inputmode="tel" placeholder="09xxxxxxxx"></label><label>Tipo de mensaje<select id="waTemplate"></select></label><label>Mensaje<textarea id="waText" rows="12" maxlength="3500"></textarea></label><button id="waOpen" type="button">Enviar por WhatsApp oficial</button><p id="waMessage" class="message" role="status"></p><h3>Estado de envíos de WhatsApp</h3><button id="refreshWaOutbox" type="button">Actualizar estado de mensajes</button><div id="waOutbox"></div></div>
+<div id="section-mensajes" class="panel hidden"><h3>Mensajes WhatsApp</h3><p class="note">Para enviar desde el panel, el destinatario debe haber escrito recientemente a la Central. También puedes abrir el borrador y enviarlo desde tu sesión de WhatsApp Business de FAST TRIP (0963171259).</p><label>Destinatario<input id="waPhone" inputmode="tel" placeholder="09xxxxxxxx"></label><label>Tipo de mensaje<select id="waTemplate"></select></label><label>Mensaje<textarea id="waText" rows="12" maxlength="3500"></textarea></label><button id="waOpen" type="button">Enviar desde el panel</button><a id="waDraftLink" class="button secondary hidden" target="_blank" rel="noopener noreferrer">Abrir borrador en WhatsApp Business</a><p id="waMessage" class="message" role="status"></p><h3>Estado de envíos de WhatsApp</h3><button id="refreshWaOutbox" type="button">Actualizar estado de mensajes</button><div id="waOutbox"></div></div>
 <section id="section-videollamadas" class="panel hidden" aria-labelledby="videoSupportHeading">
 <h3 id="videoSupportHeading">Videollamadas</h3>
 <p class="note">Abre el chat desde una sesión de WhatsApp Business de FAST TRIP (0963171259) y toca el icono de cámara para iniciar la videollamada.</p>
@@ -151,6 +151,7 @@ function contact(root,phone,text='Hola, le contactamos desde Administración FAS
   await section('mensajes');
   $('waPhone').value=phone;
   $('waText').value=text;
+  updateWhatsAppDraftLink();
   say('waMessage','');
   $('waText').focus();
  });
@@ -348,6 +349,20 @@ const requirements="📋 DOCUMENTOS PARA ENTREVISTA FAST TRIP\\n• Currículum 
 const templates={driver_registration:'🚘 FAST TRIP · LO HACEMOS DIFERENTE\nGracias por solicitar su registro como conductor.\n\n'+requirements,driver_interview:'🚘 FAST TRIP: Su entrevista ha sido programada. Confirme con Administración la fecha, hora y lugar. Recuerde llevar documentos originales y el vehículo para inspección.',driver_approved:'🚘 FAST TRIP: Su solicitud ha sido aprobada documentalmente. La habilitación para trabajar requiere completar los pagos verificados, fotografías y controles pendientes.',driver_rejected:'🚘 FAST TRIP: Su solicitud requiere correcciones o no fue aprobada. Contacte a Administración para conocer los detalles.',driver_payment:'🚘 FAST TRIP: Para habilitar su cuenta corresponde el pago único de ingreso de USD 20. Desde el 1 de diciembre de 2026 se aplica además USD 15 por cada 168 horas de habilitación. El pago debe ser verificado.',driver_photos:'🚘 FAST TRIP: Adjunte selfie o foto carné con camisa negra de vestir (no polo), foto frontal y foto posterior del vehículo, ambas con placa visible.',driver_document_warning:'🚘 FAST TRIP: Uno de sus documentos vence en 15 días. Actualícelo desde la aplicación Conductor para evitar la suspensión.',driver_document_block:'🚘 FAST TRIP: Su habilitación fue suspendida por documentación vencida. Puede ingresar a la aplicación para cargar los documentos actualizados.',driver_inactive:'🚘 FAST TRIP: Lleva 50 días sin conectarse. A los 60 días de inactividad continua, su cuenta y unidad quedarán bloqueadas hasta revisión administrativa.',passenger_registration:'🚘 FAST TRIP: Gracias por registrarse. Para revisión necesitamos nombre completo, cédula, teléfono, correo, foto carné o selfie y dirección exacta o planilla de servicios básicos.',passenger_approved:'🚘 FAST TRIP: Su registro fue aprobado. Ya puede configurar su contraseña e instalar la aplicación Pasajeros.',passenger_rejected:'🚘 FAST TRIP: Su solicitud de registro no fue aprobada. Comuníquese con Administración para más información.',trip_assigned:'🚘 FAST TRIP: Su viaje ha sido asignado. Revise en la aplicación la foto del conductor, las fotos del vehículo, placa y número QRZ.',trip_arrival:'🚘 FAST TRIP: Su conductor ha llegado al punto de recogida.',trip_completed:'🚘 FAST TRIP: Su viaje ha finalizado. Gracias por viajar con nosotros.',cancellation_received:'🚨 FAST TRIP: Recibimos su solicitud de cancelación. Está pendiente de decisión administrativa.',cancellation_approved:'🚘 FAST TRIP: Administración aprobó la cancelación del viaje.',cancellation_rejected:'🚘 FAST TRIP: Administración rechazó la solicitud de cancelación. Consulte el estado de su viaje en la aplicación.'};
 const messageLabels={"admin_manual":"Mensaje manual de Administración","driver_registration":"Registro de conductor","driver_interview":"Entrevista de conductor","driver_approved":"Conductor aprobado","driver_rejected":"Conductor rechazado","driver_payment":"Pago de conductor","driver_photos":"Fotografías del conductor y vehículo","driver_document_warning":"Aviso de documento por vencer","driver_document_block":"Bloqueo por documento vencido","driver_inactive":"Aviso de inactividad","passenger_registration":"Registro de pasajero","passenger_approved":"Pasajero aprobado","passenger_rejected":"Pasajero rechazado","trip_assigned":"Viaje asignado","trip_arrival":"Conductor llegó","trip_completed":"Viaje finalizado","cancellation_received":"Solicitud de cancelación recibida","cancellation_approved":"Cancelación aprobada","cancellation_rejected":"Cancelación rechazada"};
 const waSendAttempt={draft:null,id:null};
+
+function updateWhatsAppDraftLink(){
+ const link=$('waDraftLink'),text=$('waText').value.trim();
+ const url=waLink($('waPhone').value);
+ const phone=url?.split('/').pop();
+ if(!text||text.length>3500||!/^[1-9][0-9]{9,14}$/.test(phone||'')||phone==='593963171259'){
+  link.removeAttribute('href');
+  hide('waDraftLink');
+  return;
+ }
+ link.setAttribute('href',waLink(phone,text));
+ show('waDraftLink');
+}
+
 function setupWhatsApp(){
  $('refreshWaOutbox').addEventListener('click',renderWaOutbox);
  const select=$('waTemplate');
@@ -357,7 +372,11 @@ function setupWhatsApp(){
   option.textContent=messageLabels[key]||key;
   select.appendChild(option);
  }
- select.addEventListener('change',()=>{$('waText').value=templates[select.value];});
+ select.addEventListener('change',()=>{
+  $('waText').value=templates[select.value];
+  updateWhatsAppDraftLink();
+ });
+ for(const id of ['waPhone','waText'])$(id).addEventListener('input',updateWhatsAppDraftLink);
  select.value='driver_registration';
  select.dispatchEvent(new Event('change'));
  $('waOpen').addEventListener('click',sendAdminWhatsApp);
@@ -439,9 +458,15 @@ async function sendAdminWhatsApp(){
   waSendAttempt.draft=null;
   waSendAttempt.id=null;
   if($('waPhone').value.trim()===phone&&$('waText').value.trim()===text)$('waText').value='';
+  updateWhatsAppDraftLink();
   say('waMessage','Mensaje en cola. Consulta su estado en la lista de envíos.');
   await renderWaOutbox();
- }catch(e){say('waMessage',errorText(e));}
+ }catch(e){
+  const message=errorText(e);
+  say('waMessage',message.startsWith('El destinatario debe escribir primero')
+   ? 'El mensaje no se envió desde el panel porque la conversación ya no está activa. Puedes abrir el borrador en WhatsApp Business o pedir al destinatario que escriba a la Central.'
+   : message);
+ }
  finally{button.disabled=false;}
 }
 
