@@ -8,13 +8,18 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.GeolocationPermissions;
 import android.webkit.WebView;
+import android.webkit.ValueCallback;
+
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebResourceRequest;
 import android.widget.Toast;
 public class MainActivity extends Activity {
+ private static final int CHOOSE_PHOTO = 41;
+ private static final String[] PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"};
  private WebView web;
+ private ValueCallback<Uri[]> photoCallback;
  private GeolocationPermissions.Callback locationCallback;
  private String locationOrigin;
  private boolean trusted(Uri uri){return "https".equals(uri.getScheme())&&"ricardo45530.github.io".equals(uri.getHost())&&uri.getPath()!=null&&uri.getPath().startsWith("/fast-trip/conductor/");}
@@ -61,6 +66,21 @@ public class MainActivity extends Activity {
    }
   });
   web.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+    if (view.getUrl() == null || !trusted(Uri.parse(view.getUrl()))) return false;
+    if (photoCallback != null) photoCallback.onReceiveValue(null);
+    photoCallback = callback;
+    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES, PHOTO_TYPES);
+    try {
+     startActivityForResult(picker, CHOOSE_PHOTO);
+    } catch (ActivityNotFoundException | SecurityException e) {
+     photoCallback = null;
+     callback.onReceiveValue(null);
+     Toast.makeText(MainActivity.this, "No se pudo abrir el selector de fotos.", Toast.LENGTH_LONG).show();
+    }
+    return true;
+   }
    @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
     if(!"https://ricardo45530.github.io".equals(origin.replaceAll("/$",""))||!trusted(Uri.parse(web.getUrl()==null?"":web.getUrl()))){callback.invoke(origin,false,false);return;}
     if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){callback.invoke(origin,true,false);return;}
@@ -70,6 +90,25 @@ public class MainActivity extends Activity {
   setContentView(web);web.loadUrl("https://ricardo45530.github.io/fast-trip/conductor/");
  }
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==40&&locationCallback!=null){boolean allowed=false;for(int result:results)if(result==PackageManager.PERMISSION_GRANTED)allowed=true;locationCallback.invoke(locationOrigin,allowed,false);locationCallback=null;locationOrigin=null;}}
+ @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+  super.onActivityResult(requestCode, resultCode, data);
+  if (requestCode != CHOOSE_PHOTO || photoCallback == null) return;
+  ValueCallback<Uri[]> callback = photoCallback;
+  photoCallback = null;
+  Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+  Uri[] selection = null;
+  if (uri != null && "content".equals(uri.getScheme()) && web != null && web.getUrl() != null
+      && trusted(Uri.parse(web.getUrl()))) {
+   try {
+    String mimeType = getContentResolver().getType(uri);
+    if ("image/jpeg".equals(mimeType) || "image/png".equals(mimeType) || "image/webp".equals(mimeType)) {
+     selection = new Uri[]{uri};
+    }
+   } catch (SecurityException ignored) {}
+  }
+  callback.onReceiveValue(selection);
+ }
+
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
- @Override protected void onDestroy(){if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
+ @Override protected void onDestroy(){if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
 }

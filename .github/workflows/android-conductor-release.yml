@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-conductor-release.yml'
+      - 'android/conductor/app/build.gradle'
 permissions:
   contents: write
 concurrency:
