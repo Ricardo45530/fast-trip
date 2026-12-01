@@ -1,0 +1,62 @@
+name: FAST TRIP - Publicar APK de Conductor
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-conductor-release.yml'
+permissions:
+  contents: write
+concurrency:
+  group: fast-trip-conductor-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compilar APK firmado
+        working-directory: android/conductor
+        env:
+          FASTTRIP_KEYSTORE_BASE64: ${{ secrets.FASTTRIP_CONDUCTOR_KEYSTORE_BASE64 }}
+          FASTTRIP_KEYSTORE_PASSWORD: ${{ secrets.FASTTRIP_CONDUCTOR_KEYSTORE_PASSWORD }}
+          FASTTRIP_KEY_ALIAS: ${{ secrets.FASTTRIP_CONDUCTOR_KEY_ALIAS }}
+          FASTTRIP_KEY_PASSWORD: ${{ secrets.FASTTRIP_CONDUCTOR_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${FASTTRIP_KEYSTORE_BASE64:?Falta el almacén de firma de Conductor}"
+          : "${FASTTRIP_KEYSTORE_PASSWORD:?Falta la contraseña del almacén}"
+          : "${FASTTRIP_KEY_ALIAS:?Falta el alias de firma}"
+          : "${FASTTRIP_KEY_PASSWORD:?Falta la contraseña de la clave}"
+          umask 077
+          export FASTTRIP_KEYSTORE_PATH
+          FASTTRIP_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/fasttrip-conductor.XXXXXX.jks")"
+          trap 'rm -f "$FASTTRIP_KEYSTORE_PATH"' EXIT
+          printf '%s' "$FASTTRIP_KEYSTORE_BASE64" | base64 --decode > "$FASTTRIP_KEYSTORE_PATH"
+          gradle --no-daemon assembleRelease
+      - name: Verificar y publicar el archivo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$tools/apksigner" ]; then
+            sdkmanager "build-tools;36.0.0"
+          fi
+          apk="$RUNNER_TEMP/FAST-TRIP-Conductor.apk"
+          cp android/conductor/app/build/outputs/apk/release/app-release.apk "$apk"
+          "$tools/apksigner" verify --print-certs "$apk"
+          package="$("$tools/aapt" dump badging "$apk" | sed -n '1p')"
+          [[ "$package" == "package: name='com.fasttrip.conductor'"* ]]
+          version="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$package")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="conductor-v$version"
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --latest=false \
+            --title "FAST TRIP Conductor $version" --notes "APK firmado de FAST TRIP Conductor para instalar directamente en Android."
