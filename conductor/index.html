@@ -13,11 +13,11 @@
 @media(prefers-reduced-motion:reduce){.ft-ecuador-flag{animation:none}}
 .ft-home{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ft-home button{width:100%;min-height:78px;margin:0;background:#171717e8;color:#f3d47c;border:1px solid #94712b;border-radius:13px;font-size:14px}.ft-links{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin:14px 0}.ft-links a{font-size:12px;color:#f1d27c;text-decoration:underline;text-underline-offset:4px}.ft-fold{display:none}.ft-fold.ft-open{display:block}.ft-homebar{display:flex;align-items:center;justify-content:space-between;gap:8px}.ft-homebar button{font-size:12px;padding:8px;min-height:34px}.ft-shift{padding:8px 0}.ft-shift #roleArea>p:nth-of-type(2){font-size:12px}.ft-shift #roleArea>p{margin:8px}.ft-shift #roleArea>button{width:calc(50% - 12px);font-size:13px}.ft-home-title{font-size:18px;margin:4px 0 10px}.ft-quiet{font-size:12px;color:#e6d6b4}#ftHome{margin-top:10px}#ftHome .panel{margin:10px 0}#ftHome .ft-links a{cursor:pointer}@media(max-width:360px){.ft-shift #roleArea>button{width:calc(50% - 12px);margin:4px}.ft-home button{min-height:70px}}</style></head><body><div class="ft-ecuador-flag" role="img" aria-label="Bandera del Ecuador ondeando">🇪🇨</div><main><header><h1>FAST TRIP</h1><p>CONDUCTOR · LO HACEMOS DIFERENTE</p></header>
 <section id="access" class="panel"><h2>Acceso Conductor</h2><form id="loginForm"><label for="email">Correo electrónico</label><input id="email" type="email" required autocomplete="email"><label for="password">Contraseña</label><input id="password" type="password" required autocomplete="current-password"><label><input id="toggle" type="checkbox">Mostrar contraseña</label></form><button id="forgot" class="forgot-elegant" type="button">¿Olvidaste tu contraseña?</button><button class="login-primary" type="submit" form="loginForm">Iniciar sesión</button><button id="registerLink" class="register-elegant" type="button">Registrarme como conductor</button><p id="loginStatus" class="status" role="status"></p><p class="muted">Selecciona «Registrarme como conductor» para conocer el proceso de registro vigente.</p></section>
-<section id="register" class="panel hidden"><h2>Solicitar registro</h2><form id="registerForm"><label>Nombre completo<input name="name" required></label><label>Celular<input name="phone" type="tel" required></label><label>Correo de acceso (solo si ya está asociado a tu cuenta)<input name="mail" type="email"></label><label>Placa del vehículo<input name="plate" placeholder="Se verificará en Administración"></label><button type="submit">Enviar solicitud por WhatsApp</button></form><p id="registerStatus" role="status"></p><button id="backLogin" type="button">Volver al acceso</button></section>
-<section id="playTest" class="panel hidden"></section>
+<section id="register" class="panel hidden"><h2>Solicitar registro</h2><form id="registerForm"><label>Nombre completo<input name="name" required></label><label>Celular<input name="phone" type="tel" required></label><label>Correo electrónico<input name="mail" type="email" required></label><label>Contraseña<input name="password" type="password" required minlength="8" autocomplete="new-password"></label><button type="submit">Crear acceso para cargar las fotos</button></form><p id="registerStatus" role="status"></p><button id="backLogin" type="button">Volver al acceso</button></section>
+<section id="driverApplication" class="panel hidden"><h2>Registro de conductor</h2><form id="initialUnitForm"><label>Nombre completo<input name="name" required minlength="3" maxlength="150"></label><label>Celular<input name="phone" type="tel" required></label><label>Placa<input name="plate" required maxlength="12"></label><label>Marca y modelo<input name="model" required maxlength="100"></label><label>Color<input name="color" required maxlength="60"></label><label>Año modelo<input name="year" type="number" required min="2024"></label><button>Guardar datos de la unidad</button></form><p id="applicationStatus" role="status"></p><div id="applicationPhotoMount"></div><button id="exitApplication" type="button">Cerrar sesión</button></section><section id="playTest" class="panel hidden"></section>
 <section id="reset" class="panel hidden"><h2>Nueva contraseña</h2><form id="resetForm"><label>Nueva contraseña<input id="newpass" type="password" minlength="8" required autocomplete="new-password"></label><label><input type="checkbox" aria-label="Mostrar u ocultar nueva contraseña" onchange="document.getElementById('newpass').type=this.checked?'text':'password'"> Ver nueva contraseña</label><label>Confirmar contraseña<input id="confirm" type="password" minlength="8" required autocomplete="new-password"></label><label><input type="checkbox" aria-label="Mostrar u ocultar confirmación de contraseña" onchange="document.getElementById('confirm').type=this.checked?'text':'password'"> Ver confirmación</label><button type="submit">Guardar contraseña</button></form><p id="resetStatus" role="status"></p></section>
 <section id="private" class="hidden"><p id="testDriverBanner" class="panel hidden">Modo de prueba · Atiende únicamente viajes de prueba.</p><div id="ftHome" class="panel"><div class="ft-homebar"><strong style="color:#e6be5d">MI JORNADA</strong><a id="ftCentralTop" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer" style="font-size:12px">💬 Central</a></div><div id="ftShiftMount" class="ft-shift"></div><div class="ft-home"><button type="button" data-ft-panel="ftTripsPanel">🚘 Mis viajes</button><button type="button" data-ft-panel="ftUnitPanel">🚙 Mi unidad</button><button type="button" data-ft-panel="ftDataPanel">👤 Mis datos</button><button type="button" id="ftEmergency">🚨 Emergencia</button></div><div class="ft-links"><a href="https://wa.me/593963171259?text=Hola%20Central%20FAST%20TRIP.%20Necesito%20enviar%20mis%20documentos." target="_blank" rel="noopener noreferrer">Documentos</a><a href="https://wa.me/593963171259?text=Hola%20FAST%20TRIP.%20Deseo%20presentar%20una%20sugerencia%20o%20reclamo." target="_blank" rel="noopener noreferrer">Sugerencias y reclamos</a></div><div id="ftTripsPanel" class="ft-fold"></div><div id="ftUnitPanel" class="ft-fold"></div><div id="ftDataPanel" class="ft-fold"></div></div><div id="ftLegacy" class="hidden"><div class="panel"><h2>Mi cuenta</h2><p id="hello"></p><div id="roleArea"></div><button id="logout" type="button">Cerrar sesión</button></div>
-<div class="panel"><h2>🚘 Mi unidad y mis datos</h2><div id="driverIdentityStatus" class="muted" role="status">Consultando datos registrados…</div><div id="driverVehicleStatus" class="muted"></div><div class="card"><label style="display:flex;align-items:center;gap:8px"><input id="requestVehicleChange" type="checkbox" style="width:22px;height:22px;margin:0"> Deseo actualizar datos y documentación de unidad</label><p id="vehicleChangeMessage" class="muted" role="status"></p><div id="vehicleChangeForm" class="hidden"><label>Placa del nuevo vehículo<input id="changePlate" maxlength="15"></label><label>Marca y modelo<input id="changeModel"></label><label>Color<input id="changeColor"></label><label>Año<input id="changeYear" type="number" min="2024" max="2035"></label><label>Documentación y observaciones<textarea id="changeDocs" placeholder="Indica documentos disponibles; la verificación de archivos se realizará por Administración."></textarea></label><button id="submitVehicleChange" type="button">Enviar datos a Administración</button></div></div><label for="driverPhotoInput">Fotografía de perfil (camisa negra)</label><input id="driverPhotoInput" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" id="driverPhotoUpload">Guardar foto de perfil</button><p id="driverPhotoMessage" class="muted" role="status"></p><p class="muted">Las fotografías y los documentos solo se mostrarán cuando estén cargados y validados en el sistema. El estado del vehículo no confirma por sí solo que todos los protocolos de despacho estén operativos.</p></div>
+<div class="panel"><h2>🚘 Mi unidad y mis datos</h2><div id="driverIdentityStatus" class="muted" role="status">Consultando datos registrados…</div><div id="driverVehicleStatus" class="muted"></div><div class="card"><label style="display:flex;align-items:center;gap:8px"><input id="requestVehicleChange" type="checkbox" style="width:22px;height:22px;margin:0"> Deseo actualizar datos y documentación de unidad</label><p id="vehicleChangeMessage" class="muted" role="status"></p><div id="vehicleChangeForm" class="hidden"><label>Placa del nuevo vehículo<input id="changePlate" maxlength="15"></label><label>Marca y modelo<input id="changeModel"></label><label>Color<input id="changeColor"></label><label>Año<input id="changeYear" type="number" min="2024" max="2035"></label><label>Documentación y observaciones<textarea id="changeDocs" placeholder="Indica documentos disponibles; la verificación de archivos se realizará por Administración."></textarea></label><button id="submitVehicleChange" type="button">Enviar datos a Administración</button></div></div><div id="unitPhotoMount"><div id="registrationPhotos"><div class="card"><p><strong>Selfie con camisa negra</strong></p><button type="button" data-photo="selfie" data-camera="user">Tomar foto</button> <button type="button" data-file="selfie">Cargar archivo</button><input hidden id="photo-selfie" type="file" accept="image/jpeg,image/png,image/webp"><p id="photo-status-selfie" role="status"></p></div><div class="card"><p><strong>Foto frontal del vehículo con la placa visible</strong></p><button type="button" data-photo="front" data-camera="environment">Tomar foto</button> <button type="button" data-file="front">Cargar archivo</button><input hidden id="photo-front" type="file" accept="image/jpeg,image/png,image/webp"><p id="photo-status-front" role="status"></p></div><div class="card"><p><strong>Foto posterior del vehículo con la placa visible</strong></p><button type="button" data-photo="rear" data-camera="environment">Tomar foto</button> <button type="button" data-file="rear">Cargar archivo</button><input hidden id="photo-rear" type="file" accept="image/jpeg,image/png,image/webp"><p id="photo-status-rear" role="status"></p></div><div id="photoCamera" hidden><video id="photoVideo" autoplay playsinline style="width:100%;max-width:400px"></video><button type="button" id="capturePhoto" disabled>Guardar foto</button><button type="button" id="closePhotoCamera">Cancelar cámara</button></div></div></div><p class="muted">Las fotografías y los documentos solo se mostrarán cuando estén cargados y validados en el sistema. El estado del vehículo no confirma por sí solo que todos los protocolos de despacho estén operativos.</p></div>
 <div class="panel"><h2>💬 Central FAST TRIP</h2><button id="waChat">Mensaje por WhatsApp</button><button id="waCall">Solicitar llamada por WhatsApp</button><p class="muted">La llamada se inicia manualmente desde WhatsApp. Central: 0963171259.</p></div>
 <div class="panel"><h2>💡 Sugerencias y reclamos</h2><form id="suggestionForm"><label for="suggestion">Tu mensaje</label><textarea id="suggestion" required minlength="5" rows="4"></textarea><button type="submit">Guardar en Administración</button></form><button id="waSuggestion">Enviar también por WhatsApp</button><p id="suggestionStatus" class="status" role="status"></p></div>
 <div class="panel"><h2>📄 Documentos y habilitación</h2><p class="muted">La carga y verificación de documentos, pagos y activación del dispositivo requieren integración segura con Administración. No se muestran aprobaciones ni cobros simulados.</p></div>
@@ -31,7 +31,7 @@ const auth={persistSession:true,autoRefreshToken:true,detectSessionInUrl:true};
 if(isPlayTestLink)auth.storageKey='fast-trip-google-play-driver-session';
 const sup=window.supabase?.createClient(SB_URL,SB_KEY,{auth});
 let profile=null,user=null,recovery=false,refreshTimer=null,loadingTrips=false,gpsWatch=null,gpsLastSent=0,gpsSending=false;
-function show(id){for(const x of ['access','reset','private','register','playTest'])$(x).classList.toggle('hidden',x!==id);if(id!=='private')stopPolling();}
+function show(id){for(const x of ['access','reset','private','register','playTest','driverApplication'])$(x).classList.toggle('hidden',x!==id);if(id!=='private')stopPolling();else closeRegistrationCamera();}
 function say(id,s){$(id).textContent=s;}
 function wa(s){window.open('https://wa.me/'+CENTRAL+'?text='+encodeURIComponent(s),'_blank','noopener,noreferrer');}
 function makeBtn(label,callback){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=callback;return b;}
@@ -62,8 +62,8 @@ async function sendGPS(position){if(gpsSending||Date.now()-gpsLastSent<12000||!u
 async function startShiftGPS(){if(gpsWatch!==null)return;if(!navigator.geolocation)return say('gpsStatus','Este dispositivo no admite GPS web.');if(!user)return say('gpsStatus','Inicia sesión primero.');const r=await sup.from('profiles').select('is_available,status').eq('id',user.id).single();if(r.error||!r.data?.is_available||r.data.status!=='approved')return say('gpsStatus','Debes estar aprobado y conectado para activar el GPS.');say('gpsStatus','Solicitando permiso de ubicación...');gpsWatch=navigator.geolocation.watchPosition(sendGPS,e=>say('gpsStatus','Error de ubicación: '+e.message),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});}
 $('gpsStart').onclick=startShiftGPS;
 $('gpsStop').onclick=stopGPS;
-function setupCompactHome(){const legacy=$('ftLegacy');if(!legacy)return;const panels=legacy.querySelectorAll(':scope > .panel');if(panels.length<7)return;const account=panels[0],unit=panels[1],central=panels[2],suggestions=panels[3],docs=panels[4],gps=panels[5],security=panels[6];const role=$('roleArea');$('ftShiftMount').append(role);$('ftShiftMount').append($('logout'));$('ftTripsPanel').append(document.createElement('h2'));$('ftTripsPanel').firstElementChild.textContent='Mis viajes';const observer=new MutationObserver(()=>{const box=role.querySelector('div:last-child');if(box&&box.parentElement===role&&box.dataset.ftMoved!=='yes'){box.dataset.ftMoved='yes';$('ftTripsPanel').append(box);}});observer.observe(role,{childList:true});$('ftUnitPanel').append(unit);$('ftDataPanel').append(account);const photo=unit.querySelector('#driverPhotoInput');if(photo){const photoLabel=photo.previousElementSibling;const upload=$('driverPhotoUpload'),message=$('driverPhotoMessage');$('ftDataPanel').append(photoLabel,photo,upload,message);}document.querySelectorAll('[data-ft-panel]').forEach(b=>b.onclick=()=>{const p=$(b.dataset.ftPanel);const was=p.classList.contains('ft-open');document.querySelectorAll('.ft-fold').forEach(x=>x.classList.remove('ft-open'));if(!was)p.classList.add('ft-open');});$('ftEmergency').onclick=()=>wa('URGENTE FAST TRIP. Necesito asistencia.');}setupCompactHome();
-function stopPolling(){stopGPS();if(refreshTimer){clearInterval(refreshTimer);refreshTimer=null;}}
+function setupCompactHome(){const legacy=$('ftLegacy');if(!legacy)return;const panels=legacy.querySelectorAll(':scope > .panel');if(panels.length<7)return;const account=panels[0],unit=panels[1],central=panels[2],suggestions=panels[3],docs=panels[4],gps=panels[5],security=panels[6];const role=$('roleArea');$('ftShiftMount').append(role);$('ftShiftMount').append($('logout'));$('ftTripsPanel').append(document.createElement('h2'));$('ftTripsPanel').firstElementChild.textContent='Mis viajes';const observer=new MutationObserver(()=>{const box=role.querySelector('div:last-child');if(box&&box.parentElement===role&&box.dataset.ftMoved!=='yes'){box.dataset.ftMoved='yes';$('ftTripsPanel').append(box);}});observer.observe(role,{childList:true});$('ftUnitPanel').append(unit);$('ftDataPanel').append(account);document.querySelectorAll('[data-ft-panel]').forEach(b=>b.onclick=()=>{const p=$(b.dataset.ftPanel);const was=p.classList.contains('ft-open');document.querySelectorAll('.ft-fold').forEach(x=>x.classList.remove('ft-open'));if(!was)p.classList.add('ft-open');});$('ftEmergency').onclick=()=>wa('URGENTE FAST TRIP. Necesito asistencia.');}setupCompactHome();
+function stopPolling(){closeRegistrationCamera();stopGPS();if(refreshTimer){clearInterval(refreshTimer);refreshTimer=null;}}
 $('toggle').onchange=e=>$('password').type=e.target.checked?'text':'password';
 $('waChat').onclick=()=>wa('Hola Central FAST TRIP, necesito comunicarme con ustedes.');
 $('waCall').onclick=()=>wa('Hola Central FAST TRIP, solicito una llamada por WhatsApp.');
@@ -78,20 +78,125 @@ const playTest = window.mountFastTripPlayTest({
  role: ROLE, getClient: () => sup, show, back: () => show('access'), onLogin: check
 });
 $('registerLink').onclick=()=>playTest.open(()=>show('register')).catch(e=>say('loginStatus',e.message));$('backLogin').onclick=()=>show('access');
-$('registerForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);wa('Hola Central FAST TRIP. Solicito registrarme como conductor. Nombre: '+f.get('name')+'. Celular: '+f.get('phone')+'. Correo: '+(f.get('mail')||'No proporcionado')+'. Placa: '+(f.get('plate')||'Pendiente')+'. Solicito instrucciones para registro y aprobación.');say('registerStatus','Se abrió WhatsApp. Envía el mensaje a Central. Esto no crea una cuenta ni equivale a aprobación.');};
-$('driverPhotoUpload').onclick=async()=>{
- const input=$('driverPhotoInput'),message=$('driverPhotoMessage'),file=input.files?.[0];
- if(!user||!sup)return message.textContent='Inicia sesión como conductor.';
- if(!file)return message.textContent='Selecciona una fotografía.';
- if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)return message.textContent='Usa JPG, PNG o WEBP de hasta 5 MB.';
- message.textContent='Guardando fotografía de forma privada…';
- const name=user.id+'/profile.jpg';
+$('registerForm').onsubmit=async e=>{
+ e.preventDefault();
+ const f=new FormData(e.target);
+ const button=e.submitter;
+ button.disabled=true;
+ try {
+  const {data,error}=await sup.auth.signUp({email:f.get('mail').trim(),password:f.get('password'),options:{
+   emailRedirectTo:location.origin+location.pathname+'?registro=conductor',
+   data:{driver_application:true,full_name:f.get('name').trim(),phone:f.get('phone').trim()}
+  }});
+  if(error)throw error;
+  if(data.session){await check();return;}
+  say('registerStatus','Revisa tu correo y confirma tu cuenta. Después abre Conductor e inicia sesión para cargar las tres fotos.');
+ }catch(error){say('registerStatus',error.message);}
+ finally{button.disabled=false;}
+};
+let applicationUnit=null,photoStream=null,cameraSlot=null, cameraRequest=0;
+const photoSlots=['selfie','front','rear'];
+const currentPhotos=new Set();
+function photoDestination(slot){
+ return slot==='selfie'?['driver-photos',user.id+'/profile.jpg']:
+  ['vehicle-photos',user.id+'/'+applicationUnit.id+'/'+slot+'.jpg'];
+}
+async function loadRegistrationPhotos(unit, mount){
+ applicationUnit=unit;
+ $(mount).append($('registrationPhotos'));
+ $('registrationPhotos').hidden=!unit;
+ currentPhotos.clear();
+ if(!unit)return;
+ await Promise.all(photoSlots.map(async slot=>{
+  const [bucket,path]=photoDestination(slot);
+  const signed=await sup.storage.from(bucket).createSignedUrl(path,60);
+  if(signed.data?.signedUrl)currentPhotos.add(slot);
+  say('photo-status-'+slot,currentPhotos.has(slot)?'Foto cargada.':'Pendiente de carga.');
+ }));
+ if(mount==='applicationPhotoMount')say('applicationStatus',currentPhotos.size===3?
+  'Las tres fotos están cargadas. Administración ya puede revisar tu solicitud.':
+  'Carga la selfie y las dos fotos del vehículo antes de la aprobación.');
+}
+async function saveRegistrationPhoto(slot, file){
+ if(!user||!applicationUnit||!file)return;
+ const status='photo-status-'+slot;
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){
+  say(status,'Usa JPG, PNG o WEBP de hasta 5 MB.');return;
+ }
+ const [bucket,path]=photoDestination(slot);
+ say(status,'Guardando foto…');
  try{
-  const blob=await createImageBlob(file);
-  const r=await sup.storage.from('driver-photos').upload(name,blob,{contentType:'image/jpeg',upsert:false});
-  if(r.error){message.textContent=r.error.message.includes('already exists')?'Ya existe una fotografía; su reemplazo debe autorizarlo Administración.':'No se pudo subir: '+r.error.message;return;}
-  message.textContent='Fotografía guardada en almacenamiento privado.';input.value='';await loadDriverIdentity();
- }catch(e){message.textContent='No se pudo procesar la fotografía: '+e.message;}
+  const image=await createImageBlob(file);
+  const {error}=await sup.storage.from(bucket).upload(path,image,{contentType:'image/jpeg',upsert:false});
+  if(error)throw error;
+  currentPhotos.add(slot);
+  say(status,'Foto cargada.');
+  if(currentPhotos.size===3&&$('registrationPhotos').parentElement.id==='applicationPhotoMount'){
+   say('applicationStatus','Las tres fotos están cargadas. Administración ya puede revisar tu solicitud.');
+  }
+ }catch(error){say(status,/already exists|duplicate/i.test(error.message)?'La foto ya está cargada. Solicita a Administración si necesitas cambiarla.':error.message);}
+}
+function closeRegistrationCamera(){
+ cameraRequest++;
+ photoStream?.getTracks().forEach(track=>track.stop());
+ photoStream=null;cameraSlot=null;
+ $('photoVideo').srcObject=null;
+ $('capturePhoto').disabled=true;
+ $('photoCamera').hidden=true;
+}
+for(const button of document.querySelectorAll('[data-file]')){
+ const slot=button.dataset.file,input=$('photo-'+slot);
+ button.onclick=()=>input.click();
+ input.onchange=()=>{const file=input.files?.[0];input.value='';void saveRegistrationPhoto(slot,file);};
+}
+for(const button of document.querySelectorAll('[data-camera]')){
+ button.onclick=async()=>{
+  closeRegistrationCamera();
+  const request=++cameraRequest,slot=button.dataset.photo;
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:button.dataset.camera}},audio:false});
+   if(request!==cameraRequest){stream.getTracks().forEach(track=>track.stop());return;}
+   photoStream=stream;cameraSlot=slot;
+   $('photoCamera').hidden=false;
+   $('photoVideo').srcObject=stream;
+  }catch{if(request===cameraRequest)say('photo-status-'+slot,'No se pudo abrir la cámara. Puedes usar Cargar archivo.');}
+ };
+}
+$('photoVideo').onloadeddata=()=>{$('capturePhoto').disabled=!photoStream;};
+$('closePhotoCamera').onclick=closeRegistrationCamera;
+window.addEventListener('pagehide',closeRegistrationCamera);
+$('capturePhoto').onclick=()=>{
+ const video=$('photoVideo'),slot=cameraSlot;
+ if(!slot||!video.videoWidth)return;
+ const canvas=document.createElement('canvas'),scale=Math.min(1,1200/Math.max(video.videoWidth,video.videoHeight));
+ canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+ canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+ closeRegistrationCamera();
+ canvas.toBlob(blob=>void saveRegistrationPhoto(slot,blob),'image/jpeg',0.85);
+};
+$('exitApplication').onclick=()=>$('logout').click();
+async function showDriverApplication(){
+ show('driverApplication');
+ const form=$('initialUnitForm');
+ form.elements.name.value=user.user_metadata?.full_name||'';
+ form.elements.phone.value=user.user_metadata?.phone||'';
+ const year=new Date().getFullYear();
+ form.elements.year.min=Math.max(2024,year-4);form.elements.year.max=year;
+ const {data,error}=await sup.from('vehicles').select('id,plate').eq('driver_id',user.id).order('created_at',{ascending:false}).limit(1);
+ if(error){say('applicationStatus',error.message);return;}
+ form.hidden=!!data?.length;
+ await loadRegistrationPhotos(data?.[0]||null,'applicationPhotoMount');
+}
+$('initialUnitForm').onsubmit=async e=>{
+ e.preventDefault();
+ const f=new FormData(e.target),button=e.submitter;
+ button.disabled=true;
+ try{
+  const {error}=await sup.rpc('driver_register_initial_unit',{p_name:f.get('name'),p_phone:f.get('phone'),p_plate:f.get('plate'),p_model:f.get('model'),p_color:f.get('color'),p_year:Number(f.get('year'))});
+  if(error)throw error;
+  await check();
+ }catch(error){say('applicationStatus',error.message);}
+ finally{button.disabled=false;}
 };
 async function createImageBlob(file){
  const bitmap=await createImageBitmap(file),canvas=document.createElement('canvas'),max=900,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
@@ -131,7 +236,7 @@ async function loadDriverIdentity(){
  try{
   const [p,v]=await Promise.all([
    sup.from('profiles').select('full_name,phone,status,photo_url').eq('id',user.id).single(),
-   sup.from('vehicles').select('plate,make_model,unit_number,status').eq('driver_id',user.id).limit(10)
+   sup.from('vehicles').select('id,plate,make_model,unit_number,status').eq('driver_id',user.id).limit(10)
   ]);
   if(p.error){identity.textContent='No se pudieron consultar tus datos: '+p.error.message;}
   else{
@@ -146,15 +251,16 @@ async function loadDriverIdentity(){
   }
   if(v.error)vehicle.textContent='No se pudo consultar la unidad: '+v.error.message;
   else if(!v.data?.length)vehicle.textContent='No hay unidad registrada para esta cuenta.';
-  else vehicle.textContent=v.data.map(x=>'Unidad '+(x.unit_number||'Sin número')+' · '+(x.make_model||'Vehículo')+' · Placa '+x.plate+' · Estado: '+x.status).join(' | ');
+  else vehicle.textContent=v.data.map(x=>'Unidad '+(x.unit_number||'Pendiente de asignación')+' · '+(x.make_model||'Vehículo')+' · Placa '+x.plate+' · Estado: '+x.status).join(' | ');
+  if(user.app_metadata?.fast_trip_play_test!==ROLE)await loadRegistrationPhotos(v.data?.find(x=>x.status==='pending')||v.data?.find(x=>x.status==='enabled')||v.data?.[0]||null,'unitPhotoMount');
  }catch(e){identity.textContent='No se pudieron cargar los datos: '+e.message;}
 }
-async function check(showWelcome=false){if(!sup)return;const r=await sup.auth.getUser();user=r.data?.user;if(!user){show('access');return;}const p=await sup.from('profiles').select('id,full_name,role,status,is_available').eq('id',user.id).maybeSingle();if(p.error||p.data?.role!==ROLE||p.data?.status!=='approved'){if(!p.error&&user.app_metadata?.fast_trip_play_test===ROLE){playTest.showStatus(p.data?.status);return;}show('access');say('loginStatus',p.error?'Error al verificar perfil: '+p.error.message:'Se requiere un perfil de conductor aprobado.');return;}profile=p.data;
+async function check(showWelcome=false){if(!sup)return;const r=await sup.auth.getUser();user=r.data?.user;if(!user){show('access');return;}const p=await sup.from('profiles').select('id,full_name,role,status,is_available').eq('id',user.id).maybeSingle();if(p.error||p.data?.role!==ROLE||p.data?.status!=='approved'){if(!p.error&&user.app_metadata?.fast_trip_play_test===ROLE){playTest.showStatus(p.data?.status);return;}if(!p.error&&((!p.data&&user.user_metadata?.driver_application===true)||(p.data?.role===ROLE&&p.data.status==='pending'))){await showDriverApplication();return;}show('access');say('loginStatus',p.error?'Error al verificar perfil: '+p.error.message:'Se requiere un perfil de conductor aprobado.');return;}profile=p.data;
 const isPlayTest=user.app_metadata?.fast_trip_play_test===ROLE;
 $('testDriverBanner').classList.toggle('hidden',!isPlayTest);
 show('private');$('hello').textContent='Bienvenido/a, '+(profile.full_name||'');
 if(showWelcome&&!isPlayTest)window.showFastTripWelcome?.();
-await loadDriverIdentity();await loadVehicleChange();await loadRole();if(profile.is_available)await startShiftGPS();}
+await loadDriverIdentity();if(!applicationUnit&&!isPlayTest){const unitLink=document.createElement('button');unitLink.type='button';unitLink.textContent='Registrar mi unidad';unitLink.onclick=showDriverApplication;$('driverVehicleStatus').append(unitLink);}await loadVehicleChange();await loadRole();if(profile.is_available)await startShiftGPS();}
 async function init(){if(!sup)return say('loginStatus','No se pudo cargar Supabase.');const syncPlayTest=playTest.syncEntry();if(isPlayTestLink&&await syncPlayTest)return;sup.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY'){recovery=true;show('reset');}if(event==='SIGNED_OUT'){stopPolling();show('access');}});if(new URLSearchParams(location.hash.slice(1)).get('type')==='recovery')recovery=true;const session=await sup.auth.getSession();if(recovery&&session.data.session){show('reset');return;}if(isPlayTestLink&&!session.data.session){await playTest.open(()=>show('access'));return;}await check();}
 async function loadRole(){stopPolling();const a=$('roleArea');a.replaceChildren();const state=document.createElement('p'),feedback=document.createElement('p');feedback.className='muted';a.append(state,feedback);const connect=makeBtn('🟢 CONECTARSE',()=>update(true)),disconnect=makeBtn('🔴 DESCONECTARSE',()=>update(false));a.append(connect,disconnect);function render(){state.textContent='Estado: '+(profile.is_available?'Conectado':'Desconectado');connect.disabled=!!profile.is_available;disconnect.disabled=!profile.is_available;}
 async function update(value){connect.disabled=disconnect.disabled=true;feedback.textContent='Actualizando disponibilidad…';let r;try{r=await sup.rpc('set_driver_availability',{p_available:value});}catch(e){feedback.textContent='Error de conexión: '+e.message;render();return;}if(r.error||r.data!==true){feedback.textContent=r.error?.message||'No se autorizó el cambio';render();return;}profile.is_available=value;feedback.textContent=value?'Jornada conectada. Activando GPS con permiso del dispositivo…':'Jornada desconectada. GPS detenido.';render();if(value)await startShiftGPS();else stopGPS();await trips();}render();

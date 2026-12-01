@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.webkit.GeolocationPermissions;
 import android.webkit.WebView;
 import android.webkit.ValueCallback;
+import android.webkit.PermissionRequest;
 
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
@@ -20,6 +21,7 @@ public class MainActivity extends Activity {
  private static final String[] PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"};
  private WebView web;
  private ValueCallback<Uri[]> photoCallback;
+ private PermissionRequest cameraRequest;
  private GeolocationPermissions.Callback locationCallback;
  private String locationOrigin;
  private boolean trusted(Uri uri){return "https".equals(uri.getScheme())&&"ricardo45530.github.io".equals(uri.getHost())&&uri.getPath()!=null&&uri.getPath().startsWith("/fast-trip/conductor/");}
@@ -81,6 +83,25 @@ public class MainActivity extends Activity {
     }
     return true;
    }
+   @Override public void onPermissionRequest(PermissionRequest request) {
+    if (web == null || web.getUrl() == null || !trusted(Uri.parse(web.getUrl()))
+        || !"https://ricardo45530.github.io".equals(request.getOrigin().toString().replaceAll("/$", ""))
+        || request.getResources().length != 1
+        || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(request.getResources()[0])) {
+     request.deny();
+     return;
+    }
+    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+     request.grant(request.getResources());
+     return;
+    }
+    if (cameraRequest != null) { request.deny(); return; }
+    cameraRequest = request;
+    requestPermissions(new String[]{Manifest.permission.CAMERA},42);
+   }
+   @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+    if (request == cameraRequest) cameraRequest = null;
+   }
    @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
     if(!"https://ricardo45530.github.io".equals(origin.replaceAll("/$",""))||!trusted(Uri.parse(web.getUrl()==null?"":web.getUrl()))){callback.invoke(origin,false,false);return;}
     if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){callback.invoke(origin,true,false);return;}
@@ -89,7 +110,15 @@ public class MainActivity extends Activity {
   });
   setContentView(web);web.loadUrl("https://ricardo45530.github.io/fast-trip/conductor/");
  }
- @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==40&&locationCallback!=null){boolean allowed=false;for(int result:results)if(result==PackageManager.PERMISSION_GRANTED)allowed=true;locationCallback.invoke(locationOrigin,allowed,false);locationCallback=null;locationOrigin=null;}}
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);
+  if (request==42 && cameraRequest!=null) {
+   PermissionRequest pending=cameraRequest;
+   cameraRequest=null;
+   if (results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED
+       && web!=null && web.getUrl()!=null && trusted(Uri.parse(web.getUrl()))) pending.grant(pending.getResources());
+   else pending.deny();
+  }
+  if(request==40&&locationCallback!=null){boolean allowed=false;for(int result:results)if(result==PackageManager.PERMISSION_GRANTED)allowed=true;locationCallback.invoke(locationOrigin,allowed,false);locationCallback=null;locationOrigin=null;}}
  @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
   super.onActivityResult(requestCode, resultCode, data);
   if (requestCode != CHOOSE_PHOTO || photoCallback == null) return;
@@ -110,5 +139,5 @@ public class MainActivity extends Activity {
  }
 
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
- @Override protected void onDestroy(){if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
+ @Override protected void onDestroy(){if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
 }
