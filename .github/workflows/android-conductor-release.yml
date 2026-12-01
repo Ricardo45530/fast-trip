@@ -54,7 +54,11 @@ jobs:
           apk="$RUNNER_TEMP/FAST-TRIP-Conductor.apk"
           cp android/conductor/app/build/outputs/apk/release/app-release.apk "$apk"
           "$tools/apksigner" verify --print-certs "$apk"
-          package="$("$tools/aapt" dump badging "$apk" | sed -n '1p')"
+          metadata="$("$tools/aapt" dump badging "$apk")"
+          package="$(sed -n '1p' <<< "$metadata")"
+          icon="$(sed -n "s/^application-icon-[0-9][0-9]*:'\([^']*\)'$/\1/p" <<< "$metadata" | sed -n '1p')"
+          test -n "$icon"
+          unzip -p "$apk" "$icon" > /dev/null
           [[ "$package" == "package: name='com.fasttrip.conductor'"* ]]
           version="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$package")"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
