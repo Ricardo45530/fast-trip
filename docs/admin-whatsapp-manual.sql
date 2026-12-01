@@ -40,7 +40,7 @@ begin
         and regexp_replace(regexp_replace(coalesce(p.phone,''),'[^0-9]','','g'),'^0','593')=normalized_phone
     ) then
     body := concat_ws(E'\n\n',nullif(body,'Hola, le contactamos desde Administración FAST TRIP.'),
-      E'Descarga directa de FAST TRIP Conductor para Android (APK):\n' || 'https://github.com/Ricardo45530/fast-trip/releases/download/conductor-v1.0.6/FAST-TRIP-Conductor.apk');
+      E'Descarga directa de FAST TRIP Conductor para Android (APK):\n' || 'https://github.com/Ricardo45530/fast-trip/releases/download/conductor-v1.0.7/FAST-TRIP-Conductor.apk');
   end if;
   if char_length(body) not between 1 and 3500 or p_request_id is null then
     raise exception 'Escribe un mensaje de hasta 3500 caracteres.';
