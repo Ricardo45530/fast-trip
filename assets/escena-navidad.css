@@ -1,0 +1,87 @@
+body.ft-christmas .ft-season[data-season="christmas"] {
+  --ft-night: #0d110f;
+  min-height: clamp(230px, 31vw, 415px) !important;
+  max-height: none !important;
+  padding: 34px clamp(24px, 7vw, 110px);
+  overflow: hidden;
+  isolation: isolate;
+  text-align: left;
+  background: var(--ft-night);
+  color: #fff3d0;
+}
+
+.ft-navidad-escena { display: none; }
+[data-season="christmas"] .ft-navidad-escena {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ft-navidad-escena::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ft-night) url("./navidad-malecon.webp") center 56% / cover no-repeat;
+  animation: ft-navidad-camara 18s ease-in-out infinite alternate;
+}
+
+.ft-navidad-escena::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #060a08ed, #080d0ba0 31%, #07110b12 67%);
+}
+
+.ft-season[data-season="christmas"] .ft-tree,
+body.ft-christmas .ft-season[data-season="christmas"]::before {
+  display: none;
+}
+
+.ft-season[data-season="christmas"] strong,
+.ft-season[data-season="christmas"] small {
+  position: relative;
+  z-index: 2;
+  max-width: 17em;
+}
+
+.ft-season[data-season="christmas"] strong {
+  max-width: 10ch;
+  font-family: Georgia, serif;
+  font-size: clamp(2rem, 4.6vw, 4.3rem);
+  line-height: 1.03;
+  letter-spacing: -.025em;
+  color: #ffe2a0;
+  text-shadow: 0 2px #906325, 0 4px #523413, 0 0 22px #e3a94c60;
+}
+
+.ft-season[data-season="christmas"] small {
+  color: #fff2d6;
+  text-shadow: 0 1px 5px #000;
+}
+
+@keyframes ft-navidad-camara {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+@media (max-width: 650px) {
+  body.ft-christmas .ft-season[data-season="christmas"] {
+    min-height: clamp(265px, 67vw, 345px) !important;
+    padding: 22px;
+    align-content: start;
+  }
+  .ft-navidad-escena::before {
+    background-size: max(100%, 570px) auto;
+    background-position: 71% 61%;
+  }
+  .ft-navidad-escena::after {
+    background: linear-gradient(180deg, #080b0be8, #0d110f66 33%, transparent 63%, #080c0a40);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-navidad-escena::before { animation: none; }
+}
