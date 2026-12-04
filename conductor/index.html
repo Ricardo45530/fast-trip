@@ -34,7 +34,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <section id="driverApplication" class="panel hidden"><h2>Registro de conductor</h2><form id="initialUnitForm"><label>Nombre completo<input name="name" required minlength="3" maxlength="150"></label><label>Celular<input name="phone" type="tel" required></label><label>Placa<input name="plate" required maxlength="12"></label><label>Marca y modelo<input name="model" required maxlength="100"></label><label>Color<input name="color" required maxlength="60"></label><label>Año modelo<input name="year" type="number" required min="2024"></label><button>Guardar datos de la unidad</button></form><p id="applicationStatus" role="status"></p><div id="applicationPhotoMount"></div><button id="exitApplication" type="button">Cerrar sesión</button></section><section id="playTest" class="panel hidden"></section>
 <section id="reset" class="panel hidden"><h2>Nueva contraseña</h2><form id="resetForm"><label>Nueva contraseña<input id="newpass" type="password" minlength="8" required autocomplete="new-password"></label><label><input type="checkbox" aria-label="Mostrar u ocultar nueva contraseña" onchange="document.getElementById('newpass').type=this.checked?'text':'password'"> Ver nueva contraseña</label><label>Confirmar contraseña<input id="confirm" type="password" minlength="8" required autocomplete="new-password"></label><label><input type="checkbox" aria-label="Mostrar u ocultar confirmación de contraseña" onchange="document.getElementById('confirm').type=this.checked?'text':'password'"> Ver confirmación</label><button type="submit">Guardar contraseña</button></form><p id="resetStatus" role="status"></p></section>
 <section id="private" class="hidden"><p id="testDriverBanner" class="panel hidden">Modo de prueba · Atiende únicamente viajes de prueba.</p><div id="ftHome" class="panel"><div class="ft-homebar"><strong style="color:#e6be5d">MI JORNADA</strong><a id="ftCentralTop" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer" style="font-size:12px">💬 Central</a></div><div id="ftShiftMount" class="ft-shift"></div><div class="ft-home"><button type="button" data-ft-panel="ftTripsPanel">🚘 Mis viajes</button><button type="button" data-ft-panel="ftUnitPanel">🚙 Mi unidad</button><button type="button" data-ft-panel="ftDataPanel">👤 Mis datos</button><button type="button" id="ftEmergency">🚨 Emergencia</button></div><div class="ft-links"><a href="https://wa.me/593963171259?text=Hola%20Central%20FAST%20TRIP.%20Necesito%20enviar%20mis%20documentos." target="_blank" rel="noopener noreferrer">Documentos</a><a href="https://wa.me/593963171259?text=Hola%20FAST%20TRIP.%20Deseo%20presentar%20una%20sugerencia%20o%20reclamo." target="_blank" rel="noopener noreferrer">Sugerencias y reclamos</a></div><div id="ftTripsPanel" class="ft-fold"></div><div id="ftUnitPanel" class="ft-fold"></div><div id="ftDataPanel" class="ft-fold"></div></div><div id="ftLegacy" class="hidden"><div class="panel"><h2>Mi cuenta</h2><p id="hello"></p><div id="roleArea"></div><button id="logout" type="button">Cerrar sesión</button></div>
-<div class="panel"><h2>🚘 Mi unidad y mis datos</h2><div id="driverIdentityStatus" class="muted" role="status">Consultando datos registrados…</div><div id="driverVehicleStatus" class="muted"></div><div class="card"><label style="display:flex;align-items:center;gap:8px"><input id="requestVehicleChange" type="checkbox" style="width:22px;height:22px;margin:0"> Deseo actualizar datos y documentación de unidad</label><p id="vehicleChangeMessage" class="muted" role="status"></p><div id="vehicleChangeForm" class="hidden"><label>Placa del nuevo vehículo<input id="changePlate" maxlength="15"></label><label>Marca y modelo<input id="changeModel"></label><label>Color<input id="changeColor"></label><label>Año<input id="changeYear" type="number" min="2024" max="2035"></label><label>Documentación y observaciones<textarea id="changeDocs" placeholder="Indica documentos disponibles; la verificación de archivos se realizará por Administración."></textarea></label><button id="submitVehicleChange" type="button">Enviar datos a Administración</button></div></div><div id="unitPhotoMount"><div id="registrationPhotos"><div class="card"><p><strong>Selfie con camisa negra</strong></p><button type="button" data-photo="selfie" data-camera="user">Tomar foto</button> <button type="button" data-file="selfie">Cargar archivo</button><input hidden id="photo-selfie" type="file" accept="image/jpeg,image/png,image/webp"><p id="photo-status-selfie" role="status"></p></div><div class="card"><p><strong>Foto frontal del vehículo con la placa visible</strong></p><button type="button" data-photo="front" data-camera="environment">Tomar foto</button> <button type="button" data-file="front">Cargar archivo</button><input hidden id="photo-front" type="file" accept="image/jpeg,image/png,image/webp"><p id="photo-status-front" role="status"></p></div><div class="card"><p><strong>Foto posterior del vehículo con la placa visible</strong></p><button type="button" data-photo="rear" data-camera="environment">Tomar foto</button> <button type="button" data-file="rear">Cargar archivo</button><input hidden id="photo-rear" type="file" accept="image/jpeg,image/png,image/webp"><p id="photo-status-rear" role="status"></p></div><div id="photoCamera" hidden><video id="photoVideo" autoplay playsinline style="width:100%;max-width:400px"></video><button type="button" id="capturePhoto" disabled>Guardar foto</button><button type="button" id="closePhotoCamera">Cancelar cámara</button></div></div></div><p class="muted">Las fotografías y los documentos solo se mostrarán cuando estén cargados y validados en el sistema. El estado del vehículo no confirma por sí solo que todos los protocolos de despacho estén operativos.</p></div>
+<div class="panel"><h2>🚘 Mi unidad y mis datos</h2><div id="driverIdentityStatus" class="muted" role="status">Consultando datos registrados…</div><div id="driverVehicleStatus" class="muted"></div><div class="card"><label style="display:flex;align-items:center;gap:8px"><input id="requestVehicleChange" type="checkbox" style="width:22px;height:22px;margin:0"> Deseo actualizar datos y documentación de unidad</label><p id="vehicleChangeMessage" class="muted" role="status"></p><div id="vehicleChangeForm" class="hidden"><label>Placa del nuevo vehículo<input id="changePlate" maxlength="15"></label><label>Marca y modelo<input id="changeModel"></label><label>Color<input id="changeColor"></label><label>Año<input id="changeYear" type="number" min="2024" max="2035"></label><label>Documentación y observaciones<textarea id="changeDocs" placeholder="Indica documentos disponibles; la verificación de archivos se realizará por Administración."></textarea></label><button id="submitVehicleChange" type="button">Enviar datos a Administración</button></div></div><div id="unitPhotoMount"><div id="registrationPhotos"><div class="card"><p><strong>Selfie con camisa negra</strong></p><button type="button" data-photo="selfie" data-camera="user">Tomar foto</button> <button type="button" data-file="selfie">Cargar archivo</button><input hidden id="photo-selfie" type="file" accept="image/jpeg,image/png,image/webp"><input hidden id="camera-selfie" type="file" accept="image/*" capture="user"><p id="photo-status-selfie" role="status"></p></div><div class="card"><p><strong>Foto frontal del vehículo con la placa visible</strong></p><button type="button" data-photo="front" data-camera="environment">Tomar foto</button> <button type="button" data-file="front">Cargar archivo</button><input hidden id="photo-front" type="file" accept="image/jpeg,image/png,image/webp"><input hidden id="camera-front" type="file" accept="image/*" capture="environment"><p id="photo-status-front" role="status"></p></div><div class="card"><p><strong>Foto posterior del vehículo con la placa visible</strong></p><button type="button" data-photo="rear" data-camera="environment">Tomar foto</button> <button type="button" data-file="rear">Cargar archivo</button><input hidden id="photo-rear" type="file" accept="image/jpeg,image/png,image/webp"><input hidden id="camera-rear" type="file" accept="image/*" capture="environment"><p id="photo-status-rear" role="status"></p></div><div id="photoCamera" hidden><video id="photoVideo" autoplay muted playsinline style="width:100%;max-width:400px"></video><button type="button" id="capturePhoto" disabled>Guardar foto</button><button type="button" id="closePhotoCamera">Cancelar cámara</button></div></div></div><p class="muted">Las fotografías y los documentos solo se mostrarán cuando estén cargados y validados en el sistema. El estado del vehículo no confirma por sí solo que todos los protocolos de despacho estén operativos.</p></div>
 <div class="panel"><h2>💬 Central FAST TRIP</h2><button id="waChat">Mensaje por WhatsApp</button><button id="waCall">Solicitar llamada por WhatsApp</button><p class="muted">La llamada se inicia manualmente desde WhatsApp. Central: 0963171259.</p></div>
 <div class="panel"><h2>💡 Sugerencias y reclamos</h2><form id="suggestionForm"><label for="suggestion">Tu mensaje</label><textarea id="suggestion" required minlength="5" rows="4"></textarea><button type="submit">Guardar en Administración</button></form><button id="waSuggestion">Enviar también por WhatsApp</button><p id="suggestionStatus" class="status" role="status"></p></div>
 <div class="panel"><h2>📄 Documentos y habilitación</h2><p class="muted">La carga y verificación de documentos, pagos y activación del dispositivo requieren integración segura con Administración. No se muestran aprobaciones ni cobros simulados.</p></div>
@@ -161,22 +161,43 @@ function closeRegistrationCamera(){
  $('capturePhoto').disabled=true;
  $('photoCamera').hidden=true;
 }
-for(const button of document.querySelectorAll('[data-file]')){
- const slot=button.dataset.file,input=$('photo-'+slot);
- button.onclick=()=>input.click();
- input.onchange=()=>{const file=input.files?.[0];input.value='';void saveRegistrationPhoto(slot,file);};
+function bindRegistrationPhotoInput(input, slot){
+ input.onchange=()=>{
+  const file=input.files?.[0];
+  input.value='';
+  void saveRegistrationPhoto(slot,file);
+ };
+}
+const useNativePhotoCapture=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||
+ (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+for(const slot of photoSlots){
+ const fileInput=$('photo-'+slot),cameraInput=$('camera-'+slot);
+ bindRegistrationPhotoInput(fileInput,slot);
+ bindRegistrationPhotoInput(cameraInput,slot);
+ document.querySelector('[data-file="'+slot+'"]').onclick=()=>fileInput.click();
 }
 for(const button of document.querySelectorAll('[data-camera]')){
  button.onclick=async()=>{
   closeRegistrationCamera();
-  const request=++cameraRequest,slot=button.dataset.photo;
+  const slot=button.dataset.photo;
+  if(useNativePhotoCapture){
+   $('camera-'+slot).click();
+   return;
+  }
+  const request=cameraRequest;
   try{
    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:button.dataset.camera}},audio:false});
    if(request!==cameraRequest){stream.getTracks().forEach(track=>track.stop());return;}
    photoStream=stream;cameraSlot=slot;
    $('photoCamera').hidden=false;
    $('photoVideo').srcObject=stream;
-  }catch{if(request===cameraRequest)say('photo-status-'+slot,'No se pudo abrir la cámara. Puedes usar Cargar archivo.');}
+   await $('photoVideo').play();
+  }catch{
+   if(request===cameraRequest){
+    closeRegistrationCamera();
+    say('photo-status-'+slot,'No se pudo abrir la cámara. Puedes usar Cargar archivo.');
+   }
+  }
  };
 }
 $('photoVideo').onloadeddata=()=>{$('capturePhoto').disabled=!photoStream;};
