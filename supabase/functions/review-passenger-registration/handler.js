@@ -41,20 +41,15 @@ export function registrationReviewHandler(service) {
         account = users.data.users.find(u => u.email?.toLowerCase() === email) || null;
         if (account || users.data.users.length < 200) break;
       }
-      let invited = false;
       if (account) {
         const existing = await service.from('profiles').select('role,status').eq('id',account.id).maybeSingle();
         if (existing.error) throw existing.error;
         if (existing.data && existing.data.role !== 'passenger') return reply(409,'Ese correo ya pertenece a otro rol. Usa un correo diferente para Pasajeros.');
         if (existing.data && !['pending','approved'].includes(existing.data.status)) return reply(409,'La cuenta está bloqueada o rechazada. Revísala en la lista de pasajeros antes de rehabilitarla.');
       } else {
-        const invitation = await service.auth.admin.inviteUserByEmail(email, {data:{full_name:registration.full_name},redirectTo:'https://ricardo45530.github.io/fast-trip/pasajeros/'});
-        if (invitation.error?.code === 'over_email_send_rate_limit' || invitation.error?.status === 429) {
-          return reply(429,'El servicio de correo alcanzó su límite temporal de envíos. La solicitud sigue pendiente. Vuelve a aprobarla más tarde sin repetir el registro.');
-        }
-        if (invitation.error || !invitation.data?.user) return reply(502,'No se pudo crear la cuenta y enviar el correo de acceso. La solicitud sigue pendiente; vuelve a intentarlo.');
-        account = invitation.data.user;
-        invited = true;
+        const creation = await service.auth.admin.createUser({email,user_metadata:{full_name:registration.full_name}});
+        if (creation.error || !creation.data?.user) return reply(502,'No se pudo crear la cuenta. La solicitud sigue pendiente; vuelve a intentarlo.');
+        account = creation.data.user;
       }
       const existing = await service.from('profiles').select('role,status').eq('id',account.id).maybeSingle();
       if (existing.error) throw existing.error;
@@ -75,7 +70,7 @@ export function registrationReviewHandler(service) {
       const saved = await service.from('passenger_registration_requests').update(review).eq('id',request_id).eq('status','pending').select('id').maybeSingle();
       if (saved.error) throw saved.error;
       if (!saved.data) return reply(409,'La solicitud ya fue revisada por otra operación. Actualiza la lista.');
-      return reply(200, invited ? 'Pasajero aprobado. Se envió un correo para crear su contraseña.' : 'Pasajero aprobado. Puede iniciar sesión o usar «Crear mi contraseña» en Pasajeros.', {decision,invited});
+      return reply(200,'Pasajero aprobado. El aviso de acceso quedó en cola para su WhatsApp registrado.',{decision});
     } catch (error) {
       console.error('passenger-registration-review failed', error?.code || error?.name || 'unknown');
       return reply(500,'No se pudo completar la revisión. Actualiza la lista e intenta nuevamente; no se cambiará el rol de ninguna cuenta existente.');

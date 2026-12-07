@@ -187,11 +187,6 @@ $('loginForm').onsubmit=async e=>{
  e.preventDefault();if(!client){message('accessMessage','No se pudo conectar. Recarga la app e intenta nuevamente.');return;}$('loginSubmit').disabled=true;message('accessMessage','Verificando tu cuenta…');
  try{const r=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});$('password').value='';if(r.error){message('accessMessage','No pudimos iniciar sesión. Revisa tus datos o recupera tu contraseña.');return;}message('accessMessage','');passengerFlow.loggedIn(r.data.user);if(await checkPassenger(true))await loadTrips();}catch(err){message('accessMessage',errorText(err));}finally{$('loginSubmit').disabled=false;}
 };
-function openActivation(email='', notice=''){
- if(email)$('activationEmail').value=email;
- message('activationMessage',notice);
- screen('activate');
-}
 async function passwordLink(email, button, statusId){
  if(!client){message(statusId,'No se pudo conectar. Vuelve a abrir la app e inténtalo de nuevo.');return;}
  const address=email.value.trim().toLowerCase();
@@ -206,9 +201,43 @@ async function passwordLink(email, button, statusId){
   message(statusId,error.status===429?'Espera unos minutos antes de pedir otro enlace.':errorText(error));
  }finally{button.disabled=false;}
 }
-$('activationForm').onsubmit=event=>{
+let activationToken=null, activationClient=null, activationVerified=false;
+$('activationForm').onsubmit=async event=>{
  event.preventDefault();
- return passwordLink($('activationEmail'),event.currentTarget.querySelector('button'),'activationMessage');
+ if(!activationClient||(!activationToken&&!activationVerified))return;
+ const form=event.currentTarget, button=form.querySelector('button');
+ const password=$('activationPassword').value;
+ if(password.length<8||password!==$('activationConfirmation').value){
+  message('activationMessage','Las contraseñas deben coincidir y tener al menos 8 caracteres.');
+  return;
+ }
+ button.disabled=true;
+ message('activationMessage','Guardando tu contraseña…');
+ try{
+  if(!activationVerified){
+   const verification=await activationClient.auth.verifyOtp({token_hash:activationToken,type:'recovery'});
+   if(verification.error)throw verification.error;
+   if(!verification.data?.session)throw new Error('No se pudo comprobar el acceso.');
+   activationVerified=true;
+   activationToken=null;
+  }
+  const saved=await activationClient.auth.updateUser({password});
+  if(saved.error)throw saved.error;
+  $('email').value=saved.data.user?.email||'';
+  activationVerified=false;
+  form.reset();
+  screen('access');
+  message('accessMessage','Contraseña guardada. Ya puedes iniciar sesión.');
+  await activationClient.auth.signOut({scope:'local'});
+ }catch(error){
+  if(error.code==='otp_expired'||error.code==='otp_disabled'){
+   activationToken=null;
+   form.classList.add('hidden');
+   message('activationMessage','Este enlace venció o ya se usó. Pide otro por WhatsApp a Administración.');
+  }else{
+   message('activationMessage',error.code==='weak_password'?error.message:errorText(error));
+  }
+ }finally{button.disabled=false;}
 };
 function showPasswordSetup(session){
  message('resetEmail',session.user.email||'');
@@ -251,7 +280,7 @@ $('registerBtn').onclick=$('welcomeRegister').onclick=async()=>{
 $('acceptTerms').onclick=()=>{passengerExperience.acceptTerms();message('termsMessage','');screen('registration');};
 $('declineTerms').onclick=()=>{message('termsMessage','Has elegido no aceptar. Para iniciar tu solicitud necesitas aceptar las condiciones. Puedes volver o contactar a DARO si tienes dudas.');};
 $('showPassword').onclick=()=>{const show=$('password').type==='password';$('password').type=show?'text':'password';message('showPassword',show?'Ocultar':'Ver');$('showPassword').setAttribute('aria-pressed',String(show));$('showPassword').setAttribute('aria-label',show?'Ocultar contraseña':'Mostrar contraseña');};
-$('recoverBtn').onclick=()=>passwordLink($('email'),$('recoverBtn'),'accessMessage');$('createBtn').onclick=()=>openActivation($('email').value.trim());$('refreshBtn').onclick=()=>loadTrips();
+$('recoverBtn').onclick=()=>passwordLink($('email'),$('recoverBtn'),'accessMessage');$('refreshBtn').onclick=()=>loadTrips();
 $('logoutBtn').onclick=async()=>{if(!client)return;const r=await client.auth.signOut();if(r.error){message('syncStatus',errorText(r.error));return;}passengerFlow.reset();currentUser=null;profile=null;pickup=null;passengerExperience.sessionUser=null;stopPolling();screen('access');};
 for(const a of document.querySelectorAll('[data-wa]')){a.href=whatsapp(a.dataset.wa);a.target='_blank';a.rel='noopener noreferrer';}
 for(const b of document.querySelectorAll('[data-screen]'))b.onclick=()=>screen(b.dataset.screen);
@@ -269,6 +298,20 @@ async function init(){
  const auth={persistSession:true,autoRefreshToken:true,detectSessionInUrl:true};
  if(isPlayTestLink)auth.storageKey='fast-trip-google-play-passenger-session';
  client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth});
+ if(initialScreen==='activate'){
+  const token=h.get('clave');
+  if(token&&/^[0-9a-f]{56,64}$/.test(token)){
+   activationToken=token;
+   activationClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{
+    storageKey:'fast-trip-passenger-activation',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false
+   }});
+   history.replaceState({},'',location.pathname+location.search);
+  }else{
+   $('activationForm').classList.add('hidden');
+   message('activationMessage','Abre el enlace personal que recibiste por WhatsApp para crear tu contraseña.');
+  }
+  return;
+ }
  client.auth.onAuthStateChange((event,session)=>{
   if(event==='PASSWORD_RECOVERY'&&session){recovering=true;showPasswordSetup(session);}
   else if(event==='SIGNED_OUT'){passengerFlow.reset();currentUser=null;stopPolling();screen('access');}
@@ -278,13 +321,14 @@ async function init(){
  if(recovering&&result.data?.session?.access_token===h.get('access_token')){showPasswordSetup(result.data.session);return;}
  if(recovering||passwordLinkError){
   recovering=false;
-  history.replaceState({},'',location.pathname+'?activar=1');
-  openActivation('','El enlace venció o ya se usó. Solicita uno nuevo con el correo de tu solicitud.');
+  history.replaceState({},'',location.pathname);
+  screen('access');
+  message('accessMessage','Este enlace venció o ya se usó. Si tu cuenta está activa, puedes recuperar tu contraseña aquí.');
   return;
  }
  const syncPlayTest=playTest?.syncEntry();
  if(isPlayTestLink&&await syncPlayTest)return;
  if(isPlayTestLink&&!result.data?.session){await playTest.open(()=>screen('access'));return;}
- if(initialScreen!=='activate'&&result.data?.session&&await checkPassenger())await loadTrips();
+ if(result.data?.session&&await checkPassenger())await loadTrips();
 }
 init().catch(()=>{screen(passengerExperience.isReturning()?'access':'welcome');message('connection','No se pudo iniciar la app. Revisa tu conexión y vuelve a abrirla.');$('connection').classList.remove('hidden');});

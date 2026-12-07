@@ -42,11 +42,42 @@ begin
  recipient=regexp_replace(new.phone,'[^0-9]','','g');
  if recipient ~ '^09[0-9]{8}$' then recipient='593'||substring(recipient from 2);end if;
  if recipient !~ '^[1-9][0-9]{7,14}$' then return new;end if;
- content=case when new.status='approved' then 'Tu solicitud de FAST TRIP Pasajeros fue aprobada. Abre «Crea tu usuario» con el correo de tu solicitud: https://ricardo45530.github.io/fast-trip/pasajeros/?activar=1' else 'Tu solicitud de registro en FAST TRIP no ha sido aprobada por el momento. Comunícate con DARO para conocer las correcciones necesarias.' end;
+ content=case when new.status='approved' then 'Tu solicitud de FAST TRIP Pasajeros fue aprobada.' else 'Tu solicitud de registro en FAST TRIP no ha sido aprobada por el momento. Comunícate con DARO para conocer las correcciones necesarias.' end;
  insert into public.whatsapp_notification_outbox(event_type,recipient_phone,template_name,template_parameters,dedupe_key)
  values('passenger_'||new.status,recipient,'fast_trip_actualizacion',jsonb_build_object('request_id',new.id,'text',content),'registration:'||new.id||':'||new.status) on conflict do nothing;
  return new;
 end $$;
+
+create or replace function public.whatsapp_passenger_activation_target(p_outbox_id uuid)
+returns table (account_id uuid, email text)
+language sql
+security definer
+set search_path = ''
+as $$
+  select u.id, u.email::text
+  from public.whatsapp_notification_outbox o
+  join public.passenger_registration_requests r on r.id::text = o.template_parameters->>'request_id'
+  join auth.users u on lower(u.email) = lower(trim(r.email))
+  join public.profiles p on p.id = u.id
+  cross join lateral (
+    select regexp_replace(r.phone, '[^0-9]', '', 'g') as request_phone,
+           regexp_replace(p.phone, '[^0-9]', '', 'g') as profile_phone
+  ) phone
+  where o.id = p_outbox_id
+    and o.status = 'processing'
+    and o.event_type = 'passenger_approved'
+    and o.dedupe_key in ('registration:'||r.id||':approved', 'registration:'||r.id||':password-setup')
+    and r.status = 'approved'
+    and p.role = 'passenger' and p.status = 'approved'
+    and o.recipient_phone <> '593963171259'
+    and o.recipient_phone = case when phone.request_phone ~ '^09[0-9]{8}$' then '593'||substring(phone.request_phone from 2) else phone.request_phone end
+    and o.recipient_phone = case when phone.profile_phone ~ '^09[0-9]{8}$' then '593'||substring(phone.profile_phone from 2) else phone.profile_phone end
+    and coalesce(u.encrypted_password, '') = ''
+    and u.email_confirmed_at is null
+    and u.last_sign_in_at is null;
+$$;
+revoke all on function public.whatsapp_passenger_activation_target(uuid) from public, anon, authenticated;
+grant execute on function public.whatsapp_passenger_activation_target(uuid) to service_role;
 
 alter table public.passenger_registration_requests add column if not exists registration_kind text not null default 'adult' check(registration_kind in ('adult','adolescent')), add column if not exists guardian_name text, add column if not exists guardian_phone text, add column if not exists guardian_relationship text;
 alter table public.passenger_registration_requests add constraint passenger_guardian_details check(registration_kind='adult' or (guardian_name is not null and guardian_phone is not null and guardian_relationship is not null and length(trim(guardian_name))>=5 and guardian_phone ~ '^[1-9][0-9]{7,14}$' and guardian_relationship in ('father','mother','guardian') and guardian_phone<>case when regexp_replace(phone,'[^0-9]','','g') ~ '^09[0-9]{8}$' then '593'||substring(regexp_replace(phone,'[^0-9]','','g') from 2) else regexp_replace(phone,'[^0-9]','','g') end));
