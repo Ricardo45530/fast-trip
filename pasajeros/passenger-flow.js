@@ -59,7 +59,7 @@ const passengerFlow=(()=>{
    const result=await submissionClient.from('passenger_registration_requests').insert(payload);
    if(result.error&&result.error.code!=='23505')throw result.error;
    form.reset();registrationKind.onchange();selfie='';photoConsent=null;stopCamera();el('selfiePreview').removeAttribute('src');el('selfiePreview').classList.add('hidden');el('approvePhoto').classList.add('hidden');el('takePhoto').textContent='Tomar foto';
-   message('registrationMessage','Tu solicitud ha sido enviada a nuestra Administración para su revisión. Recibirás el correo de acceso después de la aprobación y se registrará un aviso por WhatsApp. El registro del adolescente requiere verificar también al representante.');
+   openActivation(payload.email,'Tu solicitud fue enviada a Administración. Después de la aprobación recibirás el correo para crear tu contraseña.');
    submitRegistration.signature=null;submitRegistration.key=null;
   }catch(e){message('registrationMessage',e.code?errorText(e):(e.message||errorText(e)));}finally{btn.disabled=!photoConsent;}
  }

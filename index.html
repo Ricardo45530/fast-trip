@@ -162,17 +162,18 @@ const esc=v=>String(v??'');
 function entry(root,lines,urgent=false){const d=document.createElement('div');d.className=urgent?'entry urgent':'entry';d.textContent=lines.join('\n');root.appendChild(d);return d;}
 function action(root,title,fn,danger=false){const b=document.createElement('button');b.type='button';b.textContent=title;if(danger)b.className='danger';b.addEventListener('click',async()=>{b.disabled=true;try{await fn();}catch(e){alert(e.message||'Error');}finally{b.disabled=false;}});root.appendChild(b);return b;}
 function waLink(phone,text=''){const digits=String(phone||'').replace(/\D/g,'');const normalized=digits.startsWith('0')?'593'+digits.slice(1):digits;return normalized.length>=10?'https://wa.me/'+normalized+(text?'?text='+encodeURIComponent(text):''):null;}
+async function prepareWhatsAppDraft(phone,text,template){
+ await section('mensajes');
+ $('waPhone').value=phone;
+ $('waTemplate').value=template;
+ $('waText').value=template==='admin_manual'?text:templates[template];
+ updateWhatsAppDraftLink();
+ say('waMessage','');
+ $('waText').focus();
+}
 function contact(root,phone,text='Hola, le contactamos desde Administración FAST TRIP.',template='admin_manual'){
  if(!waLink(phone))return;
- action(root,'Preparar WhatsApp oficial',async()=>{
-  await section('mensajes');
-  $('waPhone').value=phone;
-  $('waTemplate').value=template;
-  $('waText').value=template==='admin_manual'?text:templates[template];
-  updateWhatsAppDraftLink();
-  say('waMessage','');
-  $('waText').focus();
- });
+ action(root,'Preparar WhatsApp oficial',()=>prepareWhatsAppDraft(phone,text,template));
 }
 function errorText(e){return e?.message||'Error desconocido';}
 async function user(){const {data,error}=await client.auth.getUser();if(error)throw error;return data.user;}
@@ -196,6 +197,9 @@ async function reviewPassengerRequest(request,decision){
  }
  if(!data?.decision)throw new Error('El servidor no confirmó la decisión.');
  say('adminMessage',data.message);
+ if(decision==='approved'&&waLink(request.phone)){
+  action($('adminMessage'),'Preparar WhatsApp con enlace de activación',()=>prepareWhatsAppDraft(request.phone,'','passenger_approved'));
+ }
  await renderPassengerRequests();await renderProfiles('passenger');
 }
 let lastPassengerRequestList='';
@@ -383,10 +387,12 @@ async function renderDocuments(){const root=$('listaDocumentos');root.textConten
 async function renderPayments(){const root=$('listaPagos');root.textContent='Consultando...';try{const rows=await list('driver_payments','id,driver_id,payment_type,amount,payment_status,created_at',100);root.replaceChildren();if(!rows.length)root.textContent='No hay pagos.';for(const p of rows)entry(root,['Conductor: '+p.driver_id,'Concepto: '+p.payment_type,'Importe: $'+p.amount,'Estado: '+p.payment_status,'Fecha: '+p.created_at]);}catch(e){root.textContent='Módulo no disponible o sin permisos: '+errorText(e);}}
 const requirements="📋 DOCUMENTOS PARA ENTREVISTA FAST TRIP\\n• Currículum vitae.\\n• Dos cartas de recomendaciones personales firmadas por personas que no vivan con el conductor.\\n• Copias a color de cédula, licencia y papeleta de votación.\\n• Certificado impreso de antecedentes penales.\\n• Planilla de servicios básicos.\\n• Dos fotos carné con camisa negra de vestir (NO polo).\\n• Matrícula vigente del vehículo.\\n• Si no es propietario: autorización firmada del dueño y copia a color de su cédula.\\n• Presentarse con el vehículo para inspección presencial.\\n• Para ingresar: modelo 2024 en adelante, con máximo cuatro años de antigüedad. A los seis años sale de operación automáticamente. Renovar por antigüedad no cuenta como cambio voluntario.\\nLa fecha, hora y lugar de la entrevista serán confirmados por Administración.";
 const passengerInstallUrl='https://ricardo45530.github.io/fast-trip/pasajeros/';
+const passengerActivationUrl=passengerInstallUrl+'?activar=1';
+const passengerActivationMessage='\n\nAbre FAST TRIP Pasajeros y usa el correo de tu solicitud para crear tu contraseña:\n'+passengerActivationUrl;
 const driverInstallUrl='https://github.com/Ricardo45530/fast-trip/releases/download/conductor-v1.0.7/FAST-TRIP-Conductor.apk';
 const passengerInstallMessage='\n\nInstala FAST TRIP Pasajeros desde nuestra web:\n'+passengerInstallUrl;
 const driverInstallMessage='\n\nDescarga directa de FAST TRIP Conductor para Android (APK):\n'+driverInstallUrl;
-const templates={admin_manual:'',driver_registration:driverInstallMessage.trimStart()+'\n\n'+requirements,driver_interview:'🚘 FAST TRIP: Su entrevista ha sido programada. Confirme con Administración la fecha, hora y lugar. Recuerde llevar documentos originales y el vehículo para inspección.',driver_approved:driverInstallMessage.trimStart()+'\n\nSu solicitud ha sido aprobada documentalmente. La habilitación para trabajar requiere completar los pagos verificados, fotografías y controles pendientes.',driver_rejected:'🚘 FAST TRIP: Su solicitud requiere correcciones o no fue aprobada. Contacte a Administración para conocer los detalles.',driver_payment:'🚘 FAST TRIP: Para habilitar su cuenta corresponde el pago único de ingreso de USD 20. Desde el 1 de diciembre de 2026 se aplica además USD 15 por cada 168 horas de habilitación. El pago debe ser verificado.',driver_photos:'🚘 FAST TRIP: Adjunte selfie o foto carné con camisa negra de vestir (no polo), foto frontal y foto posterior del vehículo, ambas con placa visible.',driver_document_warning:'🚘 FAST TRIP: Uno de sus documentos vence en 15 días. Actualícelo desde la aplicación Conductor para evitar la suspensión.',driver_document_block:'🚘 FAST TRIP: Su habilitación fue suspendida por documentación vencida. Puede ingresar a la aplicación para cargar los documentos actualizados.',driver_inactive:'🚘 FAST TRIP: Lleva 50 días sin conectarse. A los 60 días de inactividad continua, su cuenta y unidad quedarán bloqueadas hasta revisión administrativa.',passenger_registration:'🚘 FAST TRIP: Gracias por registrarse. Para revisión necesitamos nombre completo, cédula, teléfono, correo, foto carné o selfie y dirección exacta o planilla de servicios básicos.'+passengerInstallMessage,passenger_approved:'🚘 FAST TRIP: Su registro fue aprobado. Ya puede configurar su contraseña.'+passengerInstallMessage,passenger_rejected:'🚘 FAST TRIP: Su solicitud de registro no fue aprobada. Comuníquese con Administración para más información.',trip_assigned:'🚘 FAST TRIP: Su viaje ha sido asignado. Revise en la aplicación la foto del conductor, las fotos del vehículo, placa y número QRZ.',trip_arrival:'🚘 FAST TRIP: Su conductor ha llegado al punto de recogida.',trip_completed:'🚘 FAST TRIP: Su viaje ha finalizado. Gracias por viajar con nosotros.',cancellation_received:'🚨 FAST TRIP: Recibimos su solicitud de cancelación. Está pendiente de decisión administrativa.',cancellation_approved:'🚘 FAST TRIP: Administración aprobó la cancelación del viaje.',cancellation_rejected:'🚘 FAST TRIP: Administración rechazó la solicitud de cancelación. Consulte el estado de su viaje en la aplicación.'};
+const templates={admin_manual:'',driver_registration:driverInstallMessage.trimStart()+'\n\n'+requirements,driver_interview:'🚘 FAST TRIP: Su entrevista ha sido programada. Confirme con Administración la fecha, hora y lugar. Recuerde llevar documentos originales y el vehículo para inspección.',driver_approved:driverInstallMessage.trimStart()+'\n\nSu solicitud ha sido aprobada documentalmente. La habilitación para trabajar requiere completar los pagos verificados, fotografías y controles pendientes.',driver_rejected:'🚘 FAST TRIP: Su solicitud requiere correcciones o no fue aprobada. Contacte a Administración para conocer los detalles.',driver_payment:'🚘 FAST TRIP: Para habilitar su cuenta corresponde el pago único de ingreso de USD 20. Desde el 1 de diciembre de 2026 se aplica además USD 15 por cada 168 horas de habilitación. El pago debe ser verificado.',driver_photos:'🚘 FAST TRIP: Adjunte selfie o foto carné con camisa negra de vestir (no polo), foto frontal y foto posterior del vehículo, ambas con placa visible.',driver_document_warning:'🚘 FAST TRIP: Uno de sus documentos vence en 15 días. Actualícelo desde la aplicación Conductor para evitar la suspensión.',driver_document_block:'🚘 FAST TRIP: Su habilitación fue suspendida por documentación vencida. Puede ingresar a la aplicación para cargar los documentos actualizados.',driver_inactive:'🚘 FAST TRIP: Lleva 50 días sin conectarse. A los 60 días de inactividad continua, su cuenta y unidad quedarán bloqueadas hasta revisión administrativa.',passenger_registration:'🚘 FAST TRIP: Gracias por registrarse. Para revisión necesitamos nombre completo, cédula, teléfono, correo, foto carné o selfie y dirección exacta o planilla de servicios básicos.'+passengerInstallMessage,passenger_approved:'🚘 FAST TRIP: Tu solicitud fue aprobada.'+passengerActivationMessage,passenger_rejected:'🚘 FAST TRIP: Su solicitud de registro no fue aprobada. Comuníquese con Administración para más información.',trip_assigned:'🚘 FAST TRIP: Su viaje ha sido asignado. Revise en la aplicación la foto del conductor, las fotos del vehículo, placa y número QRZ.',trip_arrival:'🚘 FAST TRIP: Su conductor ha llegado al punto de recogida.',trip_completed:'🚘 FAST TRIP: Su viaje ha finalizado. Gracias por viajar con nosotros.',cancellation_received:'🚨 FAST TRIP: Recibimos su solicitud de cancelación. Está pendiente de decisión administrativa.',cancellation_approved:'🚘 FAST TRIP: Administración aprobó la cancelación del viaje.',cancellation_rejected:'🚘 FAST TRIP: Administración rechazó la solicitud de cancelación. Consulte el estado de su viaje en la aplicación.'};
 const messageLabels={"admin_manual":"Mensaje manual de Administración","driver_registration":"Registro de conductor","driver_interview":"Entrevista de conductor","driver_approved":"Conductor aprobado","driver_rejected":"Conductor rechazado","driver_payment":"Pago de conductor","driver_photos":"Fotografías del conductor y vehículo","driver_document_warning":"Aviso de documento por vencer","driver_document_block":"Bloqueo por documento vencido","driver_inactive":"Aviso de inactividad","passenger_registration":"Registro de pasajero","passenger_approved":"Pasajero aprobado","passenger_rejected":"Pasajero rechazado","trip_assigned":"Viaje asignado","trip_arrival":"Conductor llegó","trip_completed":"Viaje finalizado","cancellation_received":"Solicitud de cancelación recibida","cancellation_approved":"Cancelación aprobada","cancellation_rejected":"Cancelación rechazada"};
 const waSendAttempt={draft:null,id:null};
 
@@ -394,7 +400,7 @@ const whatsAppInstallLinks={
  driver_registration:{url:driverInstallUrl,append:driverInstallMessage},
  driver_approved:{url:driverInstallUrl,append:driverInstallMessage},
  passenger_registration:{url:passengerInstallUrl,append:passengerInstallMessage},
- passenger_approved:{url:passengerInstallUrl,append:passengerInstallMessage}
+ passenger_approved:{url:passengerActivationUrl,append:passengerActivationMessage}
 };
 
 function whatsAppMessageText(text,template){
