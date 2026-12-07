@@ -274,7 +274,8 @@ async function init(){
   else if(event==='SIGNED_OUT'){passengerFlow.reset();currentUser=null;stopPolling();screen('access');}
  });
  const result=await client.auth.getSession();
- if(recovering&&result.data?.session){showPasswordSetup(result.data.session);return;}
+ if(recovering&&activeScreen==='reset')return;
+ if(recovering&&result.data?.session?.access_token===h.get('access_token')){showPasswordSetup(result.data.session);return;}
  if(recovering||passwordLinkError){
   recovering=false;
   history.replaceState({},'',location.pathname+'?activar=1');
