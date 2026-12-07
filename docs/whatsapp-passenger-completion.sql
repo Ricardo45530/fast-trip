@@ -42,7 +42,7 @@ begin
  recipient=regexp_replace(new.phone,'[^0-9]','','g');
  if recipient ~ '^09[0-9]{8}$' then recipient='593'||substring(recipient from 2);end if;
  if recipient !~ '^[1-9][0-9]{7,14}$' then return new;end if;
- content=case when new.status='approved' then 'Tu solicitud FAST TRIP fue aprobada. Abre la invitación que recibiste por correo para crear tu contraseña. Si necesitas otro enlace, usa el correo de tu solicitud en https://ricardo45530.github.io/fast-trip/pasajeros/?activar=1' else 'Tu solicitud de registro en FAST TRIP no ha sido aprobada por el momento. Comunícate con DARO para conocer las correcciones necesarias.' end;
+ content=case when new.status='approved' then 'Tu solicitud de FAST TRIP Pasajeros fue aprobada. Abre «Crea tu usuario» con el correo de tu solicitud: https://ricardo45530.github.io/fast-trip/pasajeros/?activar=1' else 'Tu solicitud de registro en FAST TRIP no ha sido aprobada por el momento. Comunícate con DARO para conocer las correcciones necesarias.' end;
  insert into public.whatsapp_notification_outbox(event_type,recipient_phone,template_name,template_parameters,dedupe_key)
  values('passenger_'||new.status,recipient,'fast_trip_actualizacion',jsonb_build_object('request_id',new.id,'text',content),'registration:'||new.id||':'||new.status) on conflict do nothing;
  return new;

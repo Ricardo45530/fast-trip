@@ -26,9 +26,15 @@ await tick();assert(visible('welcome'));$('welcomeRegister').onclick();assert(vi
 await $('registrationForm').onsubmit({preventDefault(){},currentTarget:$('registrationForm')});assert.equal(registrations.length,0);
 await $('takePhoto').onclick();await $('takePhoto').onclick();assert.deepEqual(captureLights,[true]);assert.equal($('selfieScreenLight').hidden,true);$('selfieLightToggle').onclick();await $('takePhoto').onclick();await $('takePhoto').onclick();assert.deepEqual(captureLights,[true,false]);assert.equal($('selfieScreenLight').hidden,true);assert.equal($('registrationSubmit').disabled,true);$('approvePhoto').onclick();assert.equal($('registrationSubmit').disabled,false);
 for(const [id,val] of Object.entries({fullName:'Pasajero Revisión',nationalId:'0000000000',phone:'0990000000',registrationEmail:'test@example.invalid',address:'Dirección sintética de revisión'}))$(id).value=val;
-await $('registrationForm').onsubmit({preventDefault(){},currentTarget:$('registrationForm')});assert.equal(registrations.length,1);assert(registrations[0].selfie_data_url.startsWith('data:image/jpeg'));assert(registrations[0].photo_approved_at);assert(registrations[0].terms_accepted_at);assert.equal($('registrationSubmit').disabled,true);assert(visible('activate'));
-assert.equal($('activationEmail').value,'test@example.invalid');
-assert.match($('activationMessage').textContent,/Administración/);
+await $('registrationForm').onsubmit({preventDefault(){},currentTarget:$('registrationForm')});assert.equal(registrations.length,1);assert(registrations[0].selfie_data_url.startsWith('data:image/jpeg'));assert(registrations[0].photo_approved_at);assert(registrations[0].terms_accepted_at);assert.equal($('registrationSubmit').disabled,true);assert(visible('registrationPending'));
+assert.match($('registrationPending').textContent,/WhatsApp/);
+assert(!visible('activate'));
+sandbox.location.search='?activar=1';
+await run('init()');
+sandbox.location.search='';
+assert(visible('activate'));
+assert.equal($('activate').querySelector('h1').textContent,'Crea tu usuario');
+$('activationEmail').value='test@example.invalid';
 
 const emailLinks=[];
 $('activationEmail').checkValidity=()=>true;
@@ -95,6 +101,7 @@ sandbox.location.hash='#type=invite&access_token=mock&refresh_token=mock';
 client.auth.getSession=async()=>({data:{session:{access_token:'mock',user:{email:'test@example.invalid'}}}});
 await run('init()');
 assert(visible('reset'));
+assert.equal($('reset').querySelector('h1').textContent,'Crea tu usuario');
 assert.equal($('resetEmail').textContent,'test@example.invalid');
 let savedPassword;
 client.auth.updateUser=async({password})=>{savedPassword=password;return {data:{user:{email:'test@example.invalid'}}};};
