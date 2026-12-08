@@ -1,5 +1,6 @@
 package ec.fasttrip.conductor;
 import android.Manifest;
+import ec.fasttrip.season.LauncherIconReceiver;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
@@ -57,7 +58,8 @@ public class MainActivity extends Activity {
  }
 
  @Override public void onCreate(Bundle state){
-  super.onCreate(state);web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setGeolocationEnabled(true);web.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);web.getSettings().setAllowFileAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+  super.onCreate(state);
+  LauncherIconReceiver.refresh(this);web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setGeolocationEnabled(true);web.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);web.getSettings().setAllowFileAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
     return request.isForMainFrame() && navigate(request.getUrl());

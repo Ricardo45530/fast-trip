@@ -1,6 +1,12 @@
 plugins { id 'com.android.application' }
 android { namespace 'ec.fasttrip.pasajeros'; compileSdk 36
- defaultConfig { testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"; applicationId 'com.fasttrip.pasajeros'; minSdk 24; targetSdk 36; versionCode 9; versionName '1.0.8' }
+ defaultConfig { testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"; applicationId 'com.fasttrip.pasajeros'; minSdk 24; targetSdk 36; versionCode 10; versionName '1.0.9' }
+ sourceSets.main.java.srcDir '../../shared/src/main/java'
+ compileOptions {
+  coreLibraryDesugaringEnabled true
+  sourceCompatibility JavaVersion.VERSION_17
+  targetCompatibility JavaVersion.VERSION_17
+ }
  signingConfigs {
   release {
    if (System.getenv('FASTTRIP_KEYSTORE_PATH')) {
@@ -15,6 +21,7 @@ android { namespace 'ec.fasttrip.pasajeros'; compileSdk 36
 }
 
 dependencies {
+ coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
  androidTestImplementation "androidx.test:runner:1.6.2"
  androidTestImplementation "androidx.test.ext:junit:1.2.1"
 }

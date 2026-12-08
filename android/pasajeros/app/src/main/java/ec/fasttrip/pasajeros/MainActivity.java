@@ -1,6 +1,7 @@
 package ec.fasttrip.pasajeros;
 
 import android.Manifest;
+import ec.fasttrip.season.LauncherIconReceiver;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -29,6 +30,7 @@ public class MainActivity extends Activity {
  private boolean trusted(Uri uri){return "https".equals(uri.getScheme()) && "ricardo45530.github.io".equals(uri.getHost()) && uri.getPath()!=null && uri.getPath().startsWith("/fast-trip/pasajeros/");}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  LauncherIconReceiver.refresh(this);
   getWindow().setStatusBarColor(0xff090b0d);getWindow().setNavigationBarColor(0xff090b0d);
   web=new WebView(this);WebSettings settings=web.getSettings();
   settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setGeolocationEnabled(true);
