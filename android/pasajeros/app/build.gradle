@@ -1,7 +1,10 @@
 plugins { id 'com.android.application' }
+def directUpdates = providers.gradleProperty('fastTripDirectUpdates').isPresent()
 android { namespace 'ec.fasttrip.pasajeros'; compileSdk 36
- defaultConfig { testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"; applicationId 'com.fasttrip.pasajeros'; minSdk 24; targetSdk 36; versionCode 10; versionName '1.0.9' }
+ defaultConfig { testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"; applicationId 'com.fasttrip.pasajeros'; minSdk 24; targetSdk 36; versionCode providers.gradleProperty('fastTripDirectVersionCode').map { it.toInteger() }.getOrElse(11); versionName providers.gradleProperty('fastTripDirectVersionName').getOrElse('1.0.10') }
  sourceSets.main.java.srcDir '../../shared/src/main/java'
+ sourceSets.main.java.srcDir(directUpdates ? '../../shared/direct/java' : '../../shared/store/java')
+ if (directUpdates) sourceSets.release.manifest.srcFile '../../shared/direct/AndroidManifest.xml'
  compileOptions {
   coreLibraryDesugaringEnabled true
   sourceCompatibility JavaVersion.VERSION_17

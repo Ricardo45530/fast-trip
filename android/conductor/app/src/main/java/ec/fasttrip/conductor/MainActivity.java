@@ -1,6 +1,7 @@
 package ec.fasttrip.conductor;
 import android.Manifest;
 import ec.fasttrip.season.LauncherIconReceiver;
+import ec.fasttrip.update.DirectUpdates;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
@@ -112,6 +113,16 @@ public class MainActivity extends Activity {
   });
   setContentView(web);web.loadUrl("https://ricardo45530.github.io/fast-trip/conductor/");
  }
+ @Override protected void onResume() {
+  super.onResume();
+  DirectUpdates.resume(this);
+ }
+
+ @Override protected void onPause() {
+  DirectUpdates.pause();
+  super.onPause();
+ }
+
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);
   if (request==42 && cameraRequest!=null) {
    PermissionRequest pending=cameraRequest;

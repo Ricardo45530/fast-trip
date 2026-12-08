@@ -2,6 +2,7 @@ package ec.fasttrip.pasajeros;
 
 import android.Manifest;
 import ec.fasttrip.season.LauncherIconReceiver;
+import ec.fasttrip.update.DirectUpdates;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -88,7 +89,7 @@ public class MainActivity extends Activity {
  private void handleBack(){
   web.evaluateJavascript("(function(){var d=document.getElementById('actionDialog');if(d&&d.open){d.close();return true;}if(typeof activeScreen!=='undefined' && activeScreen!=='welcome' && activeScreen!=='reset'){screen('welcome');return true;}return false;})()",result->{if(!"true".equals(result)){if(web.canGoBack())web.goBack();else finish();}});
  }
- @Override protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("if(typeof currentUser!=='undefined' && currentUser && typeof loadTrips==='function')loadTrips();",null);}
- @Override protected void onPause(){if(web!=null)web.evaluateJavascript("if(typeof passengerFlow!=='undefined')passengerFlow.stopCamera();",null);super.onPause();}
+ @Override protected void onResume(){super.onResume();DirectUpdates.resume(this);if(web!=null)web.evaluateJavascript("if(typeof currentUser!=='undefined' && currentUser && typeof loadTrips==='function')loadTrips();",null);}
+ @Override protected void onPause(){DirectUpdates.pause();if(web!=null)web.evaluateJavascript("if(typeof passengerFlow!=='undefined')passengerFlow.stopCamera();",null);super.onPause();}
  @Override protected void onDestroy(){if(cameraRequest!=null)cameraRequest.deny();if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null){web.stopLoading();web.destroy();}super.onDestroy();}
 }

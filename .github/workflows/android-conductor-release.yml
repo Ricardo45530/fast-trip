@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-conductor-release.yml'
-      - 'android/conductor/app/build.gradle'
+      - 'android/conductor/**'
+      - 'android/shared/**'
 permissions:
   contents: write
 concurrency:
@@ -41,7 +42,10 @@ jobs:
           FASTTRIP_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/fasttrip-conductor.XXXXXX.jks")"
           trap 'rm -f "$FASTTRIP_KEYSTORE_PATH"' EXIT
           printf '%s' "$FASTTRIP_KEYSTORE_BASE64" | base64 --decode > "$FASTTRIP_KEYSTORE_PATH"
-          gradle --no-daemon assembleRelease
+          # These offsets keep versions increasing from the APKs already on customers' phones.
+          version_code=$((GITHUB_RUN_NUMBER + 4))
+          gradle --no-daemon -PfastTripDirectUpdates -PfastTripDirectVersionCode="$version_code" \
+            -PfastTripDirectVersionName="1.0.$((version_code - 1))" assembleRelease
       - name: Verificar y publicar el archivo
         env:
           GH_TOKEN: ${{ github.token }}
