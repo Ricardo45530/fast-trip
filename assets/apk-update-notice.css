@@ -1,0 +1,66 @@
+.ft-apk-update[hidden] {
+  display: none;
+}
+
+.ft-apk-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+  margin-block: 1rem;
+  padding: .85rem 1rem;
+  background: #17130c;
+  color: #fff6df;
+  border: 1px solid #a88345;
+  border-radius: 12px;
+}
+
+.ft-apk-update strong {
+  display: block;
+  color: #f4d18a;
+  font-size: 1rem;
+}
+
+.ft-apk-update p {
+  margin: .25rem 0 0;
+  font-size: .9rem;
+}
+
+.ft-apk-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+
+.ft-apk-update-actions a,
+.ft-apk-update-actions button {
+  width: auto;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .45rem .9rem;
+  border-radius: 8px;
+  font: inherit;
+  text-decoration: none;
+}
+
+.ft-apk-update-actions a {
+  background: #e8bd69;
+  color: #1b1308;
+  font-weight: 700;
+}
+
+.ft-apk-update-actions button {
+  background: transparent;
+  border: 1px solid #a88345;
+  color: #fff6df;
+}
+
+.ft-apk-update-actions :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
