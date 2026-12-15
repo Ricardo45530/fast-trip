@@ -120,7 +120,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <p id="driverPlayTestFeedback" class="message" role="status"></p>
 <fieldset id="driverPlayTestActions" class="play-test-requests" aria-label="Solicitudes de conductor de prueba"><button id="driverPlayTestRefresh" class="secondary" type="button">Actualizar solicitudes de prueba</button><div id="driverPlayTestRequests"></div></fieldset>
 </section><h3>Conductores</h3><p class="note">La aprobación del perfil no sustituye la validación de pagos, documentos, selfie ni vehículo.</p><div id="listaConductores"></div></div>
-<div id="section-vehiculos" class="panel hidden"><h3>Vehículos</h3><p class="note">Ingreso: máximo 4 años de antigüedad; retiro automático al cumplir 6 años, matrícula vigente, inspección aprobada y autorización del propietario cuando corresponda.</p><div id="listaVehiculos"></div></div>
+<div id="section-vehiculos" class="panel hidden"><h3>Vehículos</h3><p class="note">Ingreso: máximo 4 años de antigüedad y retiro automático al cumplir 6 años. Revisa las fotos y los documentos entregados en persona antes de habilitar.</p><div id="listaVehiculos"></div></div>
 <div id="section-cambiosunidad" class="panel hidden"><h3>Solicitudes de cambio de unidad</h3><p class="note">Primero autoriza la actualización. Después revisa los nuevos datos y aprueba o rechaza. La aprobación documental NO reasigna automáticamente el número QRZ.</p><div id="listaCambiosUnidad"></div></div>
 <div id="section-reservasqrz" class="panel hidden"><h3>Códigos QRZ reservados</h3><p class="note">Después de dos años, solo Administración puede reincorporar al conductor original con su mismo QRZ, tras verificar la nueva unidad. El código nunca se asigna a terceros.</p><div id="listaReservasQRZ"></div></div>\n<div id="section-reservas" class="panel hidden"><h3>Reservas y viajes</h3><div id="listaReservas"></div></div>
 <div id="section-documentos" class="panel hidden"><h3>Documentos por revisar</h3><p class="note">Avisar 15 días antes del vencimiento; bloquear al día siguiente del vencimiento si no existe renovación verificada. El bloqueo real debe ejecutarse en Supabase.</p><div id="listaDocumentos"></div></div>
@@ -377,16 +377,63 @@ function unitPhotoPaths(unit){
  return [['vehicle-photos',folder+'front.jpg','foto frontal con placa'],['vehicle-photos',folder+'rear.jpg','foto posterior con placa']];
 }
 async function renderProfiles(role){const id=role==='driver'?'listaConductores':'listaPasajeros',root=$(id);root.textContent='Consultando...';try{const [profiles,trial,units]=await Promise.all([list('profiles','id,full_name,phone,role,status'),managePlayTest(),role==='driver'?list('vehicles','id,driver_id,created_at,status',500):[]]);const trialIds=new Set(trial.requests.map(request=>request.id));const rows=profiles.filter(x=>x.role===role&&!trialIds.has(x.id));root.replaceChildren();if(!rows.length)root.textContent='No hay registros.';for(const p of rows){const r=entry(root,[p.full_name||'Sin nombre','Teléfono: '+(p.phone||'No registrado'),'Estado: '+(p.status||'Sin estado')]);const messageType=p.status==='approved'?role+'_approved':p.status==='pending'?role+'_registration':'admin_manual';contact(r,p.phone,undefined,messageType);if(p.status==='pending'){let ready=true;if(role==='driver'){const unit=units.filter(v=>v.driver_id===p.id).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];ready=await reviewRegistrationPhotos(r,[['driver-photos',p.id+'/profile.jpg','selfie'],...(unit?unitPhotoPaths(unit):[])]);if(!unit)entry(r,['Unidad pendiente de registro']);ready=ready&&!!unit;if(!ready)entry(r,['Aprobación pendiente: se requieren la selfie y las dos fotos de la unidad.']);}if(ready)action(r,'Aprobar',async()=>{if(role==='driver'&&!confirm('¿Revisaste la selfie y confirmas que la placa es legible en ambas fotos del vehículo?'))return;await updateProfile(p.id,role,p.status,'approved');});action(r,'Rechazar',()=>updateProfile(p.id,role,p.status,'rejected'),true);}if(p.status==='approved')action(r,'Bloquear',()=>updateProfile(p.id,role,p.status,'suspended'),true);if(p.status==='suspended')action(r,'Rehabilitar',()=>updateProfile(p.id,role,p.status,'approved'));action(r,'🗑️ Eliminar',()=>deleteAccount(p.id,role,p.full_name||'usuario'),true);}}catch(e){root.textContent=errorText(e);}}
-async function renderVehicles(){const root=$('listaVehiculos');root.textContent='Consultando...';try{const rows=(await list('vehicles')).filter(v=>!v.unit_number?.startsWith('PRUEBA-'));root.replaceChildren();if(!rows.length)root.textContent='No hay vehículos.';for(const v of rows){const year=v.model_year??v.year??null,inspected=v.inspection_status==='approved',ownerOK=v.is_owner===true||v.owner_authorization_verified===true,docsOK=v.registration_verified===true;const lines=['Placa: '+(v.plate||'Sin placa'),'Unidad: '+(v.unit_number||'Pendiente'),'Estado: '+(v.status||'Sin estado'),'Año modelo: '+(year??'Sin verificar'),'Inspección: '+(v.inspection_status||'Sin verificación registrada'),'Matrícula verificada: '+(docsOK?'Sí':'No'),'Autorización propietario: '+(ownerOK?'Sí':'Pendiente')];const r=entry(root,lines);const isSUV=(v.vehicle_category||'').trim().toUpperCase()==='SUV';
-if(year>=2024&&(!v.vehicle_category||isSUV)){
- entry(r,['Modelo: '+(v.make_model||'Sin modelo'),'Categoría: '+(isSUV?'SUV':'Sin clasificar')]);
- action(r,isSUV?'Quitar clasificación SUV':'Clasificar como SUV',async()=>{
- if(!confirm(isSUV?'¿Retirar la clasificación SUV?':'¿Verificaste que la unidad es una SUV? Si cumple los requisitos, su código QRZ, modelo y año aparecerán en matrimonios.'))return;
- const {data,error}=await client.rpc('admin_classify_suv',{p_vehicle_id:v.id,p_is_suv:!isSUV});
- if(error||!data)throw new Error('No se pudo actualizar la categoría.');await renderVehicles();
- });
+async function renderVehicles(){
+ const root=$('listaVehiculos');
+ root.textContent='Consultando...';
+ try{
+  const rows=(await list('vehicles')).filter(v=>!v.unit_number?.startsWith('PRUEBA-'));
+  root.replaceChildren();
+  if(!rows.length)root.textContent='No hay vehículos.';
+  for(const v of rows){
+   const year=v.model_year??v.year??null;
+   const r=entry(root,['Placa: '+(v.plate||'Sin placa'),'Unidad: '+(v.unit_number||'Pendiente'),'Estado: '+(v.status||'Sin estado'),'Año modelo: '+(year??'Sin verificar')]);
+   const isSUV=(v.vehicle_category||'').trim().toUpperCase()==='SUV';
+   if(year>=2024&&(!v.vehicle_category||isSUV)){
+    entry(r,['Modelo: '+(v.make_model||'Sin modelo'),'Categoría: '+(isSUV?'SUV':'Sin clasificar')]);
+    action(r,isSUV?'Quitar clasificación SUV':'Clasificar como SUV',async()=>{
+     if(!confirm(isSUV?'¿Retirar la clasificación SUV?':'¿Verificaste que la unidad es una SUV?'))return;
+     const {data,error}=await client.rpc('admin_classify_suv',{p_vehicle_id:v.id,p_is_suv:!isSUV});
+     if(error||!data)throw new Error('No se pudo actualizar la categoría.');
+     await renderVehicles();
+    });
+   }
+   const photosReady=await reviewRegistrationPhotos(r,unitPhotoPaths(v));
+   if(v.status==='enabled'){
+    action(r,'Bloquear',async()=>{
+     if(!confirm('¿Bloquear vehículo?'))return;
+     const {error}=await client.rpc('admin_set_vehicle_status',{p_vehicle_id:v.id,p_new_status:'blocked'});
+     if(error)throw error;
+     await renderVehicles();
+    },true);
+   }else if(['pending','blocked'].includes(v.status)){
+    const {data:driver,error}=await client.from('profiles').select('role,status,photo_url').eq('id',v.driver_id).maybeSingle();
+    if(error)throw error;
+    let selfieReady=false;
+    if(driver?.role==='driver'&&driver.status==='approved'){
+     const selfie=await client.storage.from('driver-photos').createSignedUrl(v.driver_id+'/profile.jpg',300);
+     const legacy=driver.photo_url;
+     selfieReady=Boolean(selfie.data?.signedUrl||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(legacy||'')));
+     if(selfieReady){
+      const photo=document.createElement('img');
+      photo.src=selfie.data?.signedUrl||legacy;
+      photo.alt='Selfie del conductor';
+      photo.loading='lazy';
+      photo.style.maxWidth='100px';
+      r.append(photo);
+     }
+    }
+    if(photosReady&&selfieReady){
+     action(r,'Habilitar',async()=>{
+      if(!confirm('¿Habilitar esta unidad con la aprobación de Administración?'))return;
+      const {data,error}=await client.rpc('admin_enable_verified_vehicle',{p_vehicle_id:v.id});
+      if(error||data!==true)throw new Error(error?.message||'No se pudo habilitar');
+      await renderVehicles();
+     });
+    }else entry(r,['Para habilitar, se requiere un conductor aprobado, su selfie y las dos fotos de la unidad.']);
+   }
+  }
+ }catch(e){root.textContent=errorText(e);}
 }
-const photosReady=await reviewRegistrationPhotos(r,unitPhotoPaths(v));if(v.status==='enabled')action(r,'Bloquear',async()=>{if(!confirm('¿Bloquear vehículo?'))return;const {error}=await client.rpc('admin_set_vehicle_status',{p_vehicle_id:v.id,p_new_status:'blocked'});if(error)throw error;await renderVehicles();},true);else if(['pending','blocked'].includes(v.status)){const eligible=Number(year)>=(v.status==='blocked'?new Date().getFullYear()-5:Math.max(2024,new Date().getFullYear()-4))&&Number(year)<=new Date().getFullYear()&&inspected&&ownerOK&&docsOK&&photosReady;if(photosReady)action(r,'Verificar unidad',async()=>{if(!confirm('¿Inspección presencial aprobada y placa legible en ambas fotos?'))return;const registration=confirm('¿Matrícula vigente verificada?');const isOwner=confirm('¿Conductor propietario?');const owner=isOwner?false:confirm('¿Autorización del propietario verificada?');if(!registration||(!isOwner&&!owner))throw new Error('Faltan verificaciones');const {data,error}=await client.rpc('admin_verify_vehicle',{p_vehicle_id:v.id,p_inspection:true,p_registration:registration,p_owner:owner,p_is_owner:isOwner});if(error||data!==true)throw new Error(error?.message||'No se guardó la verificación');await renderVehicles();});if(eligible)action(r,'Habilitar',async()=>{if(!confirm('¿Habilitar vehículo verificado?'))return;const {data,error}=await client.rpc('admin_enable_verified_vehicle',{p_vehicle_id:v.id});if(error||data!==true)throw new Error(error?.message||'No se pudo habilitar');await renderVehicles();});else entry(r,['Para habilitar, completa las dos fotos, la revisión documental y la inspección presencial.']);}}}catch(e){root.textContent=errorText(e);}}
 async function renderTrips(){const root=$('listaReservas');root.textContent='Consultando...';try{await requireAdmin();const {data,error}=await client.from('trips').select('id,passenger_id,service_type,origin_text,destination_text,scheduled_at,status,driver_id,vehicle_id,total_amount').order('created_at',{ascending:false}).limit(50);if(error)throw error;const trialIds=new Set((await managePlayTest()).requests.map(request=>request.id));root.replaceChildren();if(!data?.length)root.textContent='No hay viajes.';for(const t of data){const amount=t.total_amount==null?'Pendiente':Number(t.total_amount);const r=entry(root,[...(trialIds.has(t.passenger_id)?['Viaje de prueba de Google Play']:[]),'Servicio: '+(t.service_type||'No indicado'),'Origen: '+(t.origin_text||'No indicado'),'Destino: '+(t.destination_text||'No indicado'),'Fecha: '+(t.scheduled_at||'Por coordinar'),'Estado: '+(t.status||'Sin estado'),'Tarifa: '+(Number.isFinite(amount)?'$'+amount.toFixed(2):amount)]);if(!t.driver_id&&!t.vehicle_id)action(r,'Asignar conductor',()=>assignTrip(t.id));else if(!t.driver_id||!t.vehicle_id)entry(r,['Asignación incompleta.']);}}catch(e){root.textContent=errorText(e);}}
 async function assignTrip(tripId){await requireAdmin();const [{data:drivers,error:de},{data:vehicles,error:ve}]=await Promise.all([client.from('profiles').select('id,full_name').eq('role','driver').eq('status','approved'),client.from('vehicles').select('id,driver_id,plate,unit_number').eq('status','enabled').not('unit_number','is',null)]);if(de||ve)throw(de||ve);const choices=(drivers||[]).flatMap(d=>(vehicles||[]).filter(v=>v.driver_id===d.id&&!v.unit_number.startsWith('PRUEBA-')).map(v=>({d,v})));if(!choices.length)throw new Error('No hay conductor y vehículo habilitados.');const pick=prompt('Elige número:\n'+choices.map((x,i)=>(i+1)+'. '+x.d.full_name+' · '+x.v.unit_number+' · '+x.v.plate).join('\n'));if(pick===null)return;if(!/^\d+$/.test(pick.trim())||Number(pick)<1||Number(pick)>choices.length)throw new Error('Selección inválida.');const c=choices[Number(pick)-1];if(!confirm('¿Confirmar asignación?'))return;const {error}=await client.rpc('assign_fast_trip',{p_trip_id:tripId,p_driver_id:c.d.id,p_vehicle_id:c.v.id});if(error)throw error;await renderTrips();}
 async function renderDocuments(){const root=$('listaDocumentos');root.textContent='Consultando...';try{await requireAdmin();const {data:rows,error:docsError}=await client.from('driver_documents').select('id,driver_id,document_type,expires_at,status,file_path,created_at,profiles(full_name)').order('created_at',{ascending:false}).limit(500);if(docsError)throw docsError;root.replaceChildren();if(!rows.length)root.textContent='No hay documentos.';for(const d of rows){const r=entry(root,['Conductor: '+(d.profiles?.full_name||d.driver_id),'Documento: '+(({"cv":"Hoja de vida","carta1":"Carta de recomendación 1","carta2":"Carta de recomendación 2","cedula":"Cédula","licencia":"Licencia de conducir","papeleta":"Papeleta de votación","antecedentes":"Certificado de antecedentes penales","planilla":"Planilla de servicio básico","matricula":"Matrícula del vehículo","autorizacion":"Autorización del propietario (si el vehículo no es tuyo)"})[d.document_type]||d.document_type),'Enviado: '+new Date(d.created_at).toLocaleString('es-EC'),'Vence: '+(d.expires_at||'No aplica'),'Estado: '+d.status]);if(d.file_path?.startsWith(d.driver_id+'/'))action(r,'Abrir documento',async()=>{
