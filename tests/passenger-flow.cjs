@@ -22,7 +22,7 @@ assert.equal(waze.searchParams.get('navigate'),'yes');
 assert.equal(new URL(run("tripMaps.navigation('google',null,null,'Fundación AEI')")).searchParams.get('destination'),'Fundación AEI');
 assert.equal(run("tripMaps.location(null,null)"),null);
 (async()=>{
-await tick();assert(visible('welcome'));$('welcomeRegister').onclick();assert(visible('terms'));$('declineTerms').onclick();assert(!visible('registration'));$('acceptTerms').onclick();assert(visible('registration'));
+await tick();assert(visible('welcome'));sandbox.location.search='?registro=1';await run('init()');sandbox.location.search='';assert(visible('terms'));$('declineTerms').onclick();assert(!visible('registration'));$('acceptTerms').onclick();assert(visible('registration'));
 await $('registrationForm').onsubmit({preventDefault(){},currentTarget:$('registrationForm')});assert.equal(registrations.length,0);
 await $('takePhoto').onclick();await $('takePhoto').onclick();assert.deepEqual(captureLights,[true]);assert.equal($('selfieScreenLight').hidden,true);$('selfieLightToggle').onclick();await $('takePhoto').onclick();await $('takePhoto').onclick();assert.deepEqual(captureLights,[true,false]);assert.equal($('selfieScreenLight').hidden,true);assert.equal($('registrationSubmit').disabled,true);$('approvePhoto').onclick();assert.equal($('registrationSubmit').disabled,false);
 for(const [id,val] of Object.entries({fullName:'Pasajero Revisión',nationalId:'0000000000',phone:'0990000000',registrationEmail:'test@example.invalid',address:'Dirección sintética de revisión'}))$(id).value=val;
@@ -39,6 +39,13 @@ $('email').value='test@example.invalid';$('password').value='mock-only';await $(
 for(let i=1;i<=3;i++){$('guideContact'+i+'Name').value='Contacto '+i;$('guideContact'+i+'Phone').value='099000000'+i;}$('guideConsent').checked=true;
 await $('guideForm').onsubmit({preventDefault(){},currentTarget:$('guideForm')});assert(visible('daroWelcome'));assert(prefs.guide_accepted_at);assert.equal(prefs.contact_1_phone,'593990000001');
 await $('finishWelcome').onclick();await tick();assert(visible('tripPanel'));assert(prefs.welcome_seen_at);
+const spoken=[];
+sandbox.window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+sandbox.window.speechSynthesis={getVoices:()=>[{lang:'es-EC'}],speak:speech=>spoken.push(speech),cancel(){}};
+await $('listenWeather').onclick();
+assert.equal(spoken[0].text,'Boletín de prueba, sin condiciones reales.');
+assert.equal(spoken[0].lang,'es-EC');
+
 $('origin').value='Origen sintético';$('destination').value='Mall del Sol';
 await $('tripForm').onsubmit({preventDefault(){},target:$('tripForm')});await tick();
 assert.equal(tripRows.length,1);assert.equal(tripRows[0].destination_lat,mall.lat);assert.equal(tripRows[0].destination_lng,mall.lng);

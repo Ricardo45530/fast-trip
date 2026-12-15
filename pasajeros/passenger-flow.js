@@ -1,7 +1,7 @@
 'use strict';
 const passengerFlow=(()=>{
  const el=id=>document.getElementById(id);
- let stream=null,selfie='',photoConsent=null,preferences=null,preferencesUser=null,sessionStarted=0,expiryTimer=null,latestNotice=null,weather=null,weatherLoaded=0,weatherAudioUrl=null,destinationPoint=null; 
+ let stream=null,selfie='',photoConsent=null,preferences=null,preferencesUser=null,sessionStarted=0,expiryTimer=null,latestNotice=null,weather=null,weatherLoaded=0,weatherAudioUrl=null,weatherLoading=null,weatherSpeech=null,destinationPoint=null;
  let screenLightEnabled=true,capturing=false;
  const screenLight=document.createElement('div');screenLight.id='selfieScreenLight';screenLight.hidden=true;screenLight.setAttribute('aria-hidden','true');screenLight.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;pointer-events:none';document.body.append(screenLight);
  const lightToggle=document.createElement('button');lightToggle.id='selfieLightToggle';lightToggle.type='button';lightToggle.className='outline';lightToggle.textContent='Luz para selfie: activada';lightToggle.setAttribute('aria-pressed','true');el('takePhoto').after(lightToggle);
@@ -89,15 +89,89 @@ const passengerFlow=(()=>{
  }
  el('closeShare').onclick=()=>el('shareDialog').close();
  function updateMuteLabel(){el('toggleVoice').textContent=preferences?.voice_muted?'Activar voz':'Silenciar voz';el('toggleVoice').setAttribute('aria-pressed',String(!!preferences?.voice_muted));}
- el('toggleVoice').onclick=async()=>{const muted=!preferences?.voice_muted;playedAudio.pause();el('daroWelcomeVideo').muted=muted;try{await savePreferences({voice_muted:muted});updateMuteLabel();}catch(e){message('weatherMessage','No se pudo guardar tu preferencia. Intenta nuevamente.');}};
- async function play(source,explicit=false){if(preferences?.voice_muted&&!explicit)return;playedAudio.pause();playedAudio.src=source;try{await playedAudio.play();}catch{message('weatherMessage','Pulsa «Escuchar» para permitir el audio en este dispositivo.');}}
+ el('toggleVoice').onclick=async()=>{const muted=!preferences?.voice_muted;playedAudio.pause();stopWeatherSpeech();el('daroWelcomeVideo').muted=muted;try{await savePreferences({voice_muted:muted});updateMuteLabel();}catch(e){message('weatherMessage','No se pudo guardar tu preferencia. Intenta nuevamente.');}};
+ async function play(source,explicit=false){if(preferences?.voice_muted&&!explicit)return;stopWeatherSpeech();playedAudio.pause();playedAudio.src=source;try{await playedAudio.play();}catch{message('weatherMessage','Pulsa «Escuchar» para permitir el audio en este dispositivo.');}}
  function notice(text,audioFile){latestNotice={text,audioFile};message('tripNoticeText',text);el('tripNotice').classList.remove('hidden');if(audioFile)void play('./media/'+audioFile);}
  el('replayNotice').onclick=()=>{if(latestNotice?.audioFile)void play('./media/'+latestNotice.audioFile,true);};
- async function loadWeather(force=false){
-  if(!client||!currentUser||(!force&&Date.now()-weatherLoaded<1800000))return;
-  try{const r=await client.functions.invoke('daro-weather',{body:{}});if(r.error)throw r.error;if(!r.data?.text||!r.data?.generated_at)throw new Error('Sin pronóstico');weather=r.data;weatherLoaded=Date.now();message('weatherText',weather.text);message('weatherUpdated','Guayaquil · actualizado '+new Date(weather.generated_at).toLocaleString('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}));message('weatherMessage','');}catch{weather=null;message('weatherText','El pronóstico no está disponible en este momento. Puedes continuar con tu viaje.');message('weatherUpdated','');}
+ function stopWeatherSpeech(){
+  if(weatherSpeech){weatherSpeech=null;window.speechSynthesis.cancel();}
  }
- el('listenWeather').onclick=async()=>{const btn=el('listenWeather');btn.disabled=true;try{await loadWeather(!weather?.audio_base64);if(!weather){message('weatherMessage','No se pudo obtener un pronóstico actualizado. Intenta más tarde.');return;}if(!weather.audio_base64){message('weatherMessage','El texto está actualizado, pero la lectura no está disponible. Intenta nuevamente más tarde.');return;}if(weatherAudioUrl)URL.revokeObjectURL(weatherAudioUrl);const data=Uint8Array.from(atob(weather.audio_base64),c=>c.charCodeAt(0));weatherAudioUrl=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}));await play(weatherAudioUrl,true);}finally{btn.disabled=false;}};
+ function prepareWeatherAudio(base64){
+  if(weatherAudioUrl)URL.revokeObjectURL(weatherAudioUrl);
+  weatherAudioUrl=null;
+  if(!base64)return;
+  try{
+   const data=Uint8Array.from(atob(base64),character=>character.charCodeAt(0));
+   weatherAudioUrl=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}));
+  }catch{/* Use the device voice if the recording cannot be decoded. */}
+ }
+ function loadWeather(){
+  if(!client||!currentUser||Date.now()-weatherLoaded<1800000)return;
+  if(weatherLoading)return weatherLoading;
+  const userId=currentUser.id;
+  const request=Promise.resolve().then(async()=>{
+   try{
+    const result=await client.functions.invoke('daro-weather',{body:{}});
+    if(currentUser?.id!==userId||weatherLoading!==request)return;
+    if(result.error||!result.data?.text||!result.data?.generated_at)throw new Error('Sin pronóstico');
+    weather=result.data;
+    weatherLoaded=Date.now();
+    prepareWeatherAudio(weather.audio_base64);
+    message('weatherText',weather.text);
+    message('weatherUpdated','Guayaquil · actualizado '+new Date(weather.generated_at).toLocaleString('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}));
+    message('weatherMessage','');
+   }catch{
+    if(currentUser?.id!==userId||weatherLoading!==request)return;
+    weather=null;
+    prepareWeatherAudio(null);
+    message('weatherText','El pronóstico no está disponible en este momento. Puedes continuar con tu viaje.');
+    message('weatherUpdated','');
+   }
+  });
+  weatherLoading=request;
+  void request.finally(()=>{if(weatherLoading===request)weatherLoading=null;});
+  return request;
+ }
+ function speakWeather(text){
+  const synth=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
+  if(!synth||!Utterance)return false;
+  const speech=new Utterance(text);
+  speech.lang='es-EC';
+  speech.rate=.9;
+  const voices=synth.getVoices();
+  const voice=voices.find(item=>item.lang.toLowerCase()==='es-ec')||
+    voices.find(item=>item.lang.toLowerCase().startsWith('es'));
+  if(voice){speech.voice=voice;speech.lang=voice.lang;}
+  speech.onend=()=>{if(weatherSpeech===speech)weatherSpeech=null;};
+  speech.onerror=()=>{
+   if(weatherSpeech!==speech)return;
+   weatherSpeech=null;
+   message('weatherMessage','No se pudo reproducir la voz. Puedes leer el pronóstico en pantalla.');
+  };
+  try{weatherSpeech=speech;synth.speak(speech);return true;}
+  catch{weatherSpeech=null;return false;}
+ }
+ el('listenWeather').onclick=async()=>{
+  if(!weather){
+   message('weatherMessage','Buscando el pronóstico de Guayaquil…');
+   await loadWeather();
+   message('weatherMessage',weather?'Pronóstico listo. Pulsa «Escuchar a DARO».':'El pronóstico no está disponible en este momento.');
+   return;
+  }
+  const button=el('listenWeather');
+  const {text}=weather;
+  button.disabled=true;
+  playedAudio.pause();
+  stopWeatherSpeech();
+  message('weatherMessage','');
+  try{
+   if(weatherAudioUrl){
+    playedAudio.src=weatherAudioUrl;
+    try{await playedAudio.play();return;}catch{/* Try the device voice. */}
+   }
+   if(!speakWeather(text))message('weatherMessage','No se pudo reproducir la voz. Puedes leer el pronóstico en pantalla.');
+  }finally{button.disabled=false;}
+ };
  const tripDetails=new Map();
  async function decorateTrip(trip,card){
   if(!['accepted','in_progress'].includes(trip.status))return;
@@ -128,7 +202,7 @@ const passengerFlow=(()=>{
  }
  async function expireSession(){if(!client||!currentUser)return;playedAudio.pause();const r=await client.auth.signOut({scope:'local'});if(r.error){message('syncStatus','No se pudo cerrar la sesión. Se volverá a intentar.');return;}reset();currentUser=null;profile=null;stopPolling();screen('access');message('accessMessage','Tu sesión se cerró 15 minutos después de finalizar el viaje. Ingresa para solicitar otro.');}
  function loggedIn(user){sessionStarted=Date.now();storage.set('fasttrip.session.'+user.id,sessionStarted);preferences=null;preferencesUser=null;}
- function reset(){stopCamera();pickup=null;clearPickupSearch();originInput.value='';clearDestination();destinationInput.value='';if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;preferences=null;preferencesUser=null;sessionStarted=0;playedAudio.pause();tripDetails.clear();weather=null;weatherLoaded=0;if(weatherAudioUrl)URL.revokeObjectURL(weatherAudioUrl);weatherAudioUrl=null;el('daroWelcomeVideo').pause();el('tripNotice').classList.add('hidden');}
+ function reset(){stopCamera();pickup=null;clearPickupSearch();originInput.value='';clearDestination();destinationInput.value='';if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;preferences=null;preferencesUser=null;sessionStarted=0;playedAudio.pause();tripDetails.clear();weather=null;weatherLoaded=0;weatherLoading=null;stopWeatherSpeech();prepareWeatherAudio(null);el('daroWelcomeVideo').pause();el('tripNotice').classList.add('hidden');}
  const destinationInput=el('destination'),destinationResults=el('destinationResults');
  let destinationMap=null,destinationMarker=null,destinationSearch=null,googleDestinationMap=null,googleDestinationMarker=null;
  const destinationText=()=>destinationInput.value.trim();

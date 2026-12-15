@@ -329,6 +329,10 @@ async function init(){
  const syncPlayTest=playTest?.syncEntry();
  if(isPlayTestLink&&await syncPlayTest)return;
  if(isPlayTestLink&&!result.data?.session){await playTest.open(()=>screen('access'));return;}
- if(result.data?.session&&await checkPassenger())await loadTrips();
+ if(result.data?.session){
+  if(await checkPassenger())await loadTrips();
+ }else if(q.has('registro')&&!isPlayTestLink){
+  await $('registerBtn').onclick();
+ }
 }
 init().catch(()=>{screen(passengerExperience.isReturning()?'access':'welcome');message('connection','No se pudo iniciar la app. Revisa tu conexión y vuelve a abrirla.');$('connection').classList.remove('hidden');});
