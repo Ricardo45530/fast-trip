@@ -15,7 +15,7 @@ begin
  select * into g from public.driver_gps_history where driver_id=d and recorded_at between now()-interval '2 minutes' and now()+interval '5 seconds' order by recorded_at desc limit 1;
  if not found or coalesce(g.accuracy_m,0)>200 then return false;end if;
  return 6371 * 2 * asin(sqrt(least(1.0,greatest(0.0,
- power(sin(radians(g.latitude-p_lat)/2),2)+cos(radians(p_lat))*cos(radians(g.latitude))*power(sin(radians(g.longitude-p_lng)/2),2))))) <=5;
+ power(sin(radians(g.latitude-p_lat)/2),2)+cos(radians(p_lat))*cos(radians(g.latitude))*power(sin(radians(g.longitude-p_lng)/2),2))))) <=2.5;
 end $$;
 revoke all on function private.ft_driver_near_pickup(double precision,double precision,uuid) from public,anon;
 grant execute on function private.ft_driver_near_pickup(double precision,double precision,uuid) to authenticated;
