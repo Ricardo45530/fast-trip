@@ -5,3 +5,7 @@ Recogidas bloqueadas por nombre o alias: Isla Trinitaria, Viernes Santo, Bastió
 ## Destino confirmado
 
 El pasajero debe indicar la dirección, una referencia exacta y verificar el punto en el mapa; se solicita confirmación antes del envío. Para los viajes ordinarios, se guarda la fecha de confirmación en el servidor y se bloquean las modificaciones de destino y las solicitudes de cambios durante el viaje. El conductor ve la referencia y debe finalizar en el punto acordado. La aplicación no controla físicamente el vehículo. Las solicitudes de adolescentes conservan su flujo especial de autorización y reciben la misma confirmación en pantalla.
+
+## Centro de seguridad ampliado
+
+La tarea del servidor revisa cada minuto los viajes activos: GPS perdido tras 3 minutos, demora respecto a duración inicial (10 minutos o 50%, lo que sea mayor) y posible alejamiento del destino (1 km en 4 minutos, GPS de precisión suficiente). No equivale a detección exacta de desvíos sobre una ruta; requiere revisión humana. La vigilancia de jornada usa selfie reciente y GPS; la última selfie se conserva en un bucket privado, no realiza reconocimiento facial ni prueba de vida. El panel permite consultar la última selfie y resolver alertas. Calificación recíproca de viaje terminado, una por participante. El RPC de detalles y el enlace compartido no exponen teléfonos personales; se mantiene el seguimiento compartido existente. Los accesos en zonas bloqueadas quedan pendientes de coordenadas verificadas.

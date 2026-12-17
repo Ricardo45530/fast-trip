@@ -39,14 +39,14 @@ async function loadTrips(){
  if(!currentUser||loading)return;loading=true;
  try{
  const uid=currentUser.id;
- const [t,c,teen]=await Promise.all([
+ const [t,c,teen,rated]=await Promise.all([
  client.from('trips').select('id,passenger_id,driver_id,origin_text,destination_text,destination_address,destination_reference,destination_confirmed_at,service_type,status,created_at,total_amount,started_at,completed_at,arrived_at,estimated_arrival_at,eta_updated_at,pickup_lat,pickup_lng,destination_lat,destination_lng,pickup_google_expires_at,destination_google_expires_at').eq('passenger_id',uid).order('created_at',{ascending:false}).limit(30),
  client.from('trip_cancellation_requests').select('id,trip_id,status,created_at').eq('requester_id',uid).order('created_at',{ascending:false}).limit(60),
- client.from('adolescent_trip_requests').select('id,origin_text,destination_text,status,authorization_expires_at').eq('passenger_id',uid).in('status',['awaiting_guardian','authorized']).gt('authorization_expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(5)
+ client.from('adolescent_trip_requests').select('id,origin_text,destination_text,status,authorization_expires_at').eq('passenger_id',uid).in('status',['awaiting_guardian','authorized']).gt('authorization_expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(5),client.from('trip_ratings').select('trip_id').eq('rater_id',uid)
  ]);
  if(currentUser?.id!==uid)return;
  if(t.error)throw t.error;
- if(teen.error)throw teen.error;teenRequests=teen.data||[];trips=t.data||[];cancelRequests=c.data||[];await passengerFlow.refreshEta(trips);if(await passengerFlow.processTrips(trips))return;
+ if(teen.error)throw teen.error;teenRequests=teen.data||[];trips=(t.data||[]).map(x=>({...x,already_rated:!rated.error&&rated.data.some(r=>r.trip_id===x.id)}));cancelRequests=c.data||[];await passengerFlow.refreshEta(trips);if(await passengerFlow.processTrips(trips))return;
  message('syncStatus',c.error?'Viajes actualizados. No se pudieron consultar las cancelaciones.':'Actualizado a las '+new Date().toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})+' · se actualiza cada '+tripRefreshInterval()/1000+' segundos');
  const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
  await refreshTripTracking();
@@ -76,7 +76,7 @@ function renderTrips(){
  if(['accepted','in_progress'].includes(t.status)){
   actions.append(button('Compartir viaje',()=>shareTrip(t,card)));
  }
- if(t.status==='completed'&&t.driver_id)actions.append(button('Calificar viaje',()=>openAction('rating',t)));
+ if(t.status==='completed'&&t.driver_id&&!t.already_rated)actions.append(button('Calificar viaje',()=>openAction('rating',t)));
  card.append(actions);root.append(card);void passengerFlow.decorateTrip(t,card);
  }
 }
