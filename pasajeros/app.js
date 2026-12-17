@@ -171,10 +171,10 @@ $('tripForm').onsubmit=async e=>{
   message('tripMessage','Confirma la ubicación de recogida (GPS o elige una dirección) y vuelve a solicitar el viaje.');
   return;
  }
- const safety=await client.rpc('ft_trip_safety_classification',{p_addresses:[origin,destination,pickupPoint?.label,destinationPoint?.label].filter(Boolean).join(' ')});
+ const safety=await client.rpc('ft_trip_safety_route',{p_pickup:[origin,pickupPoint?.label].filter(Boolean).join(' '),p_destination:[destination,destinationPoint?.label].filter(Boolean).join(' ')});
  if(safety.error)throw safety.error;
- if(safety.data==='blocked'){message('tripMessage','Por seguridad FAST TRIP no permite recoger ni dejar pasajeros en esta zona restringida. Elige otro punto seguro.');return;}
- if(safety.data==='warning'&&!confirm('La recogida o el destino tiene una advertencia de seguridad. El conductor podrá aceptar voluntariamente. ¿Enviar solicitud?'))return;
+ if(safety.data==='blocked'){message('tripMessage','Por seguridad FAST TRIP no permite recoger pasajeros en esta zona restringida. Elige otro punto de recogida.');return;}
+ if(safety.data==='warning'&&!confirm('La recogida o el destino presenta una advertencia de seguridad. El conductor puede aceptar o rechazar voluntariamente. No se garantiza la ausencia de riesgo. ¿Enviar solicitud?'))return;
  const payload={pickup_address:pickupPoint?.label||origin,destination_address:destinationPoint?.label||destination,destination_lat:destinationPoint.lat,destination_lng:destinationPoint.lng,passenger_id:uid,origin_text:origin,destination_text:destination,service_type:$('service').value,notes:$('notes').value.trim()||null,status:'pending'};
  if(pickupPoint){payload.pickup_lat=pickupPoint.lat;payload.pickup_lng=pickupPoint.lng;}
  const googlePickup=pickupPoint?.provider==='google',googleDestination=destinationPoint.provider==='google';
