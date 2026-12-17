@@ -53,6 +53,11 @@ const passengerFlow=(()=>{
     payload.guardian_registration_accepted_at=new Date().toISOString();
    }
    payload.email=payload.email.toLowerCase();payload.city='Guayaquil';payload.selfie_data_url=selfie;payload.terms_version=consent.version;payload.terms_accepted_at=consent.acceptedAt;payload.photo_approved_at=photoConsent;
+   for(const [id,key] of [['idFrontDoc','id_front_document'],['idBackDoc','id_back_document']]){
+    const file=el(id)?.files?.[0];if(!file)continue;
+    if(!['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type)||file.size>1048576||file.size===0)throw new Error('Cada documento debe ser PDF, JPG, PNG o WEBP de hasta 1 MB.');
+    payload[key]=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('No se pudo leer el documento.'));reader.readAsDataURL(file);});
+   }
    // Retry the same in-memory submission with the same key, rather than creating duplicates.
    const signature=JSON.stringify(payload);if(submitRegistration.signature!==signature){submitRegistration.key=crypto.randomUUID();submitRegistration.signature=signature;}payload.request_key=submitRegistration.key;
    const submissionClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'fasttrip.registration.anon',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
@@ -394,3 +399,4 @@ const passengerFlow=(()=>{
  }
  return {refreshEta,findDestination,clearDestination,findPickup,clearPickupSearch,submitRegistration,afterApprovedLogin,share,decorateTrip,processTrips,loggedIn,reset,stopCamera,loadWeather,phone};
 })();
+
