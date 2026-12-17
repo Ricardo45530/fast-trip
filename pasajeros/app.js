@@ -40,7 +40,7 @@ async function loadTrips(){
  try{
  const uid=currentUser.id;
  const [t,c,teen,rated]=await Promise.all([
- client.from('trips').select('id,passenger_id,driver_id,origin_text,destination_text,destination_address,destination_reference,destination_confirmed_at,service_type,status,created_at,total_amount,started_at,completed_at,arrived_at,estimated_arrival_at,eta_updated_at,pickup_lat,pickup_lng,destination_lat,destination_lng,pickup_google_expires_at,destination_google_expires_at').eq('passenger_id',uid).order('created_at',{ascending:false}).limit(30),
+ client.from('trips').select('id,passenger_id,driver_id,origin_text,destination_text,destination_address,destination_reference,destination_confirmed_at,pet_declared,cargo_declared,travel_items_detail,driver_cancellation_reason,driver_cancelled_at,service_type,status,created_at,total_amount,started_at,completed_at,arrived_at,estimated_arrival_at,eta_updated_at,pickup_lat,pickup_lng,destination_lat,destination_lng,pickup_google_expires_at,destination_google_expires_at').eq('passenger_id',uid).order('created_at',{ascending:false}).limit(30),
  client.from('trip_cancellation_requests').select('id,trip_id,status,created_at').eq('requester_id',uid).order('created_at',{ascending:false}).limit(60),
  client.from('adolescent_trip_requests').select('id,origin_text,destination_text,status,authorization_expires_at').eq('passenger_id',uid).in('status',['awaiting_guardian','authorized']).gt('authorization_expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(5),client.from('trip_ratings').select('trip_id').eq('rater_id',uid)
  ]);
@@ -61,6 +61,7 @@ function renderTrips(){
  for(const t of trips){
  const card=node('article',undefined,'card trip-card');card.append(node('span',STATUS[t.status]||'Actualizando estado','badge'));
  const route=node('p',t.origin_text,'trip-route');route.append(node('span','↳ '+[...new Set([t.destination_text,t.destination_address,t.destination_reference].filter(Boolean))].join(' · ')));card.append(route);if(t.destination_confirmed_at)card.append(node('p','Destino confirmado. El servicio finaliza en ese punto.','fine'));
+ if(t.pet_declared!==null&&t.cargo_declared!==null)card.append(node('p','Mascota: '+(t.pet_declared?'Sí':'No')+' · Carga: '+(t.cargo_declared?'Sí':'No')+(t.travel_items_detail?' · '+t.travel_items_detail:''),'fine'));if(t.status==='cancelled'&&t.driver_cancellation_reason)card.append(node('p','Viaje cancelado. '+t.driver_cancellation_reason+' Puedes solicitar un nuevo viaje con los datos correctos o consultar a DARO.','message'));
  card.append(node('p',t.service_type+' · '+new Date(t.created_at).toLocaleString('es-EC',{dateStyle:'medium',timeStyle:'short'}),'fine'));
  card.append(node('p',t.total_amount==null?'Tarifa por confirmar con FAST TRIP':'Tarifa registrada: '+MONEY.format(Number(t.total_amount)),'fine'));
  const actions=node('div',undefined,'trip-actions');
@@ -157,6 +158,10 @@ $('tripForm').onsubmit=async e=>{
  try{
  await loadTrips();if(currentUser?.id!==uid)return;
  const origin=$('origin').value.trim(),destination=$('destination').value.trim(),destinationReference=$('destinationReference').value.trim();
+ const pet=$('tripPet').value,cargo=$('tripCargo').value,itemsDetail=$('tripItemsDetail').value.trim();
+ if(!['yes','no'].includes(pet)||!['yes','no'].includes(cargo)){message('tripMessage','Indica si viajas con mascota o carga.');return;}
+ if((pet==='yes'||cargo==='yes')&&itemsDetail.length<3){message('tripMessage','Describe la mascota o carga que llevarás.');$('tripItemsDetail').focus();return;}
+ if($('service').value==='Encomiendas'&&cargo!=='yes'){message('tripMessage','Indica la encomienda o carga que llevarás.');return;}
  if(destinationReference.length<3){message('tripMessage','Indica una referencia exacta de llegada.');$('destinationReference').focus();return;}
  if(!origin||!destination||origin.toLowerCase()===destination.toLowerCase()){message('tripMessage','Indica origen y destino diferentes.');return;}
  const active=await client.from('trips').select('id').eq('passenger_id',uid).in('status',ACTIVE).limit(1);
@@ -178,13 +183,13 @@ $('tripForm').onsubmit=async e=>{
  if(safety.data==='warning'&&!confirm('La recogida o el destino presenta una advertencia de seguridad. El conductor puede aceptar o rechazar voluntariamente. No se garantiza la ausencia de riesgo. ¿Enviar solicitud?'))return;
  const exactDestination=[...new Set([destination,destinationPoint?.label,destinationReference].filter(Boolean))].join(' · ');
  if(!confirm('¿Quieres confirmar que ese es tu destino?\n\n'+exactDestination+'\n\nLa unidad finalizará el viaje en el punto indicado en el mapa. No podrá continuar a otro destino con esta solicitud.')){message('tripMessage','Revisa o corrige tu destino antes de solicitar el viaje.');return;}
- const payload={pickup_address:pickupPoint?.label||origin,destination_address:destinationPoint?.label||destination,destination_reference:destinationReference,destination_confirmed_at:new Date().toISOString(),destination_lat:destinationPoint.lat,destination_lng:destinationPoint.lng,passenger_id:uid,origin_text:origin,destination_text:destination,service_type:$('service').value,notes:$('notes').value.trim()||null,status:'pending'};
+ const payload={pet_declared:pet==='yes',cargo_declared:cargo==='yes',travel_items_detail:pet==='yes'||cargo==='yes'?itemsDetail:null,pickup_address:pickupPoint?.label||origin,destination_address:destinationPoint?.label||destination,destination_reference:destinationReference,destination_confirmed_at:new Date().toISOString(),destination_lat:destinationPoint.lat,destination_lng:destinationPoint.lng,passenger_id:uid,origin_text:origin,destination_text:destination,service_type:$('service').value,notes:$('notes').value.trim()||null,status:'pending'};
  if(pickupPoint){payload.pickup_lat=pickupPoint.lat;payload.pickup_lng=pickupPoint.lng;}
  const googlePickup=pickupPoint?.provider==='google',googleDestination=destinationPoint.provider==='google';
  if(googlePickup)payload.pickup_google_expires_at=new Date().toISOString();
  if(googleDestination)payload.destination_google_expires_at=new Date().toISOString();
  const guardian=await client.rpc('passenger_guardian_status');if(guardian.error)throw guardian.error;
- if(guardian.data?.is_adolescent){const r=await client.rpc(googlePickup||googleDestination?'request_adolescent_trip_with_google':'request_adolescent_trip',{...(googlePickup||googleDestination?{p_google_pickup:googlePickup,p_google_destination:googleDestination}:{}),p_origin:[origin,pickupPoint?.label].filter(Boolean).join(' · '),p_destination:exactDestination,p_service:payload.service_type,p_destination_lat:destinationPoint.lat,p_destination_lng:destinationPoint.lng,p_pickup_lat:pickupPoint?.lat??null,p_pickup_lng:pickupPoint?.lng??null});if(r.error)throw r.error;$('tripForm').reset();passengerFlow.clearDestination();pickup=null;passengerFlow.clearPickupSearch();message('tripMessage','Solicitud registrada. Tu representante debe autorizar este viaje por WhatsApp y Administración debe verificarlo antes de buscar conductor.');await loadTrips();tab('history');return;}
+ if(guardian.data?.is_adolescent){const r=await client.rpc('request_adolescent_trip_with_items',{p_google_pickup:googlePickup,p_google_destination:googleDestination,p_pet:payload.pet_declared,p_cargo:payload.cargo_declared,p_detail:payload.travel_items_detail,p_origin:[origin,pickupPoint?.label].filter(Boolean).join(' · '),p_destination:exactDestination,p_service:payload.service_type,p_destination_lat:destinationPoint.lat,p_destination_lng:destinationPoint.lng,p_pickup_lat:pickupPoint?.lat??null,p_pickup_lng:pickupPoint?.lng??null});if(r.error)throw r.error;$('tripForm').reset();passengerFlow.clearDestination();pickup=null;passengerFlow.clearPickupSearch();message('tripMessage','Solicitud registrada. Tu representante debe autorizar este viaje por WhatsApp y Administración debe verificarlo antes de buscar conductor.');await loadTrips();tab('history');return;}
  const r=await client.from('trips').insert(payload);if(r.error)throw r.error;passengerExperience.nextLandscape();
  $('tripForm').reset();passengerFlow.clearDestination();pickup=null;passengerFlow.clearPickupSearch();message('tripMessage','Solicitud enviada. Espera la confirmación de un conductor.');await loadTrips();tab('history');
  }catch(err){message('tripMessage',errorText(err));}finally{submittingTrip=false;btn.disabled=trips.some(t=>ACTIVE.includes(t.status));}

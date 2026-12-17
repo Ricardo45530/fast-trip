@@ -190,6 +190,7 @@ const passengerFlow=(()=>{
   if(!currentUser)return;
   const key='fasttrip.events.'+currentUser.id,seen=storage.get(key,{}),now=Date.now();
   for(const trip of list){
+   if(trip.status==='cancelled'&&trip.driver_cancellation_reason&&!seen[trip.id+':driver-cancelled']){notice('Viaje cancelado. '+trip.driver_cancellation_reason+' Corrige la información antes de solicitar otro viaje.');seen[trip.id+':driver-cancelled']=true;}
    if(trip.status==='accepted'&&!seen[trip.id+':accepted']){notice('Tu conductor ha sido asignado. Revisa su nombre, la placa y tu PIN de abordaje.','daro-asignado.mp3');seen[trip.id+':accepted']=true;}
    if(trip.arrived_at&&trip.status==='accepted'&&!seen[trip.id+':arrived']){notice('Tu conductor ha llegado. Verifica la unidad, usa el cinturón y entrega tu PIN para iniciar.','daro-llegada.mp3');seen[trip.id+':arrived']=true;}
    if(trip.status==='in_progress'&&!seen[trip.id+':started']){notice('Tu viaje ha comenzado. Mantén el cinturón abrochado y disfruta del camino.','daro-inicio.mp3');seen[trip.id+':started']=true;}
