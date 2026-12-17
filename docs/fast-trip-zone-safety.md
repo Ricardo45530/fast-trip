@@ -1,3 +1,7 @@
 # Zonas de seguridad FAST TRIP
 
 Recogidas bloqueadas por nombre o alias: Isla Trinitaria, Viernes Santo, Bastión Popular y Pascuales. A partir de una recogida no bloqueada, destinos en esos sectores se clasifican como advertidos: el conductor debe consentir voluntariamente, sin penalización por no aceptar. Queda registro del conductor que acepta. La advertencia también se mantiene en Nueva Prosperina, El Fortín y Socio Vivienda. Se conservan las restricciones previas de solicitudes adolescentes, premium y cambios de destino hasta que exista un flujo específico de confirmación voluntaria para ellas. El servidor aplica las reglas a los viajes ordinarios. Mantener el listado con fuentes oficiales y reportes verificados; no clasificar personas por domicilio. Los nombres y etiquetas geocodificadas no sustituyen polígonos GIS ni garantizan seguridad. No se habilitan rutas de paso ni límites geográficos sin verificación.
+
+## Destino confirmado
+
+El pasajero debe indicar la dirección, una referencia exacta y verificar el punto en el mapa; se solicita confirmación antes del envío. Para los viajes ordinarios, se guarda la fecha de confirmación en el servidor y se bloquean las modificaciones de destino y las solicitudes de cambios durante el viaje. El conductor ve la referencia y debe finalizar en el punto acordado. La aplicación no controla físicamente el vehículo. Las solicitudes de adolescentes conservan su flujo especial de autorización y reciben la misma confirmación en pantalla.
