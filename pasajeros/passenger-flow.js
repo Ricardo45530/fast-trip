@@ -324,7 +324,7 @@ const passengerFlow=(()=>{
   const search={text,promise:null};
   pickupSearch=search;
   const select=(place,provider)=>{
-   pickupPlace={lat:place.lat,lng:place.lng,text,provider};
+   pickupPlace={lat:place.lat,lng:place.lng,text,provider,label:place.label};
    pickupSearch=null;pickupResults.replaceChildren();addAttribution(pickupResults,[place],provider);
    message('locationStatus',place.label);
    return pickupPlace;
@@ -362,7 +362,7 @@ const passengerFlow=(()=>{
     if(destinationSearch!==search||destinationText()!==text)return null;
     const match=exactPlace(text,results);
     const select=place=>{
-     const point=setDestination(place,text,place.label,provider);
+     const point=setDestination(place,text,place.label,provider);point.label=place.label;
      addAttribution(destinationResults,[place],provider);
      return point;
     };

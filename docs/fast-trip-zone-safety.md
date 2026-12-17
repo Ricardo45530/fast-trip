@@ -1,0 +1,3 @@
+# Zonas de seguridad FAST TRIP
+
+Bloqueadas por nombre o alias: Isla Trinitaria, Viernes Santo, Bastión Popular y Pascuales. Advertidas (aceptación voluntaria): Nueva Prosperina, El Fortín y Socio Vivienda. Mantener el listado actualizado con fuentes oficiales y reportes verificados; no clasificar a personas por domicilio. La validación del servidor abarca solicitudes de viaje, adolescentes, reservas premium y cambios de destino por texto. Los nombres y etiquetas de direcciones geocodificadas no sustituyen polígonos GIS ni permiten garantizar seguridad. Se necesitan límites verificados para bloqueo por coordenadas y control de rutas de paso. No se ofrecen excepciones a zonas bloqueadas.
