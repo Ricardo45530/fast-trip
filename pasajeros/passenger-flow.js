@@ -318,7 +318,7 @@ const passengerFlow=(()=>{
  }
  function findPickup(){
   const text=originInput.value.trim();
-  if(pickup||!tripMaps.googleMapConfigured||!client||!currentUser||text.length<3)return Promise.resolve(pickup);
+  if(pickup||!client||!currentUser||text.length<3)return Promise.resolve(pickup);
   if(pickupPlace?.text===text)return Promise.resolve(pickupPlace);
   if(pickupSearch?.text===text)return pickupSearch.promise;
   const search={text,promise:null};

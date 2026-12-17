@@ -20,8 +20,24 @@ import android.webkit.WebResourceRequest;
 import android.widget.Toast;
 public class MainActivity extends Activity {
  private static final int CHOOSE_PHOTO = 41;
- private static final String[] PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"};
+ private static final String[] PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"};
  private WebView web;
+ private boolean foreground=false;
+ private class LocationBridge {
+  @android.webkit.JavascriptInterface public void start(String token,String key){runOnUiThread(()->{
+   boolean ok=false;
+   if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384&&key!=null&&key.length()<4096){
+    try{if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},44);if(web!=null)web.evaluateJavascript("window.ftNativeGPSResult?.(false)",null);return;}Intent service=new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.START).putExtra("token",token).putExtra("apiKey",key);
+     if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(service);else startService(service);ok=true;
+    }catch(Exception ignored){}
+   }
+   final boolean requested=ok;
+   if(web!=null)new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("window.ftNativeGPSResult?.("+(requested&&JourneyLocationService.running())+")",null);},1800);
+  });}
+  @android.webkit.JavascriptInterface public void refresh(String token){runOnUiThread(()->{if(JourneyLocationService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384){try{startService(new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.REFRESH).putExtra("token",token));}catch(Exception ignored){}}});}
+  @android.webkit.JavascriptInterface public boolean running(){return JourneyLocationService.running();}
+  @android.webkit.JavascriptInterface public void stop(){runOnUiThread(()->stopService(new Intent(MainActivity.this,JourneyLocationService.class)));}
+ }
  private ValueCallback<Uri[]> photoCallback;
  private PermissionRequest cameraRequest;
  private GeolocationPermissions.Callback locationCallback;
@@ -61,6 +77,7 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   LauncherIconReceiver.refresh(this);web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setGeolocationEnabled(true);web.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);web.getSettings().setAllowFileAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+  web.addJavascriptInterface(new LocationBridge(),"FastTripLocation");
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
     return request.isForMainFrame() && navigate(request.getUrl());
@@ -76,7 +93,7 @@ public class MainActivity extends Activity {
     if (photoCallback != null) photoCallback.onReceiveValue(null);
     photoCallback = callback;
     Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-        .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES, PHOTO_TYPES);
+        .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, PHOTO_TYPES);
     try {
      startActivityForResult(picker, CHOOSE_PHOTO);
     } catch (ActivityNotFoundException | SecurityException e) {
@@ -114,16 +131,17 @@ public class MainActivity extends Activity {
   setContentView(web);web.loadUrl("https://ricardo45530.github.io/fast-trip/conductor/");
  }
  @Override protected void onResume() {
-  super.onResume();
+  super.onResume();foreground=true;
   DirectUpdates.resume(this);
  }
 
  @Override protected void onPause() {
-  DirectUpdates.pause();
+  foreground=false;DirectUpdates.pause();
   super.onPause();
  }
 
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);
+  if(request==44&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("if(typeof nativeGpsRequested!=='undefined')nativeGpsRequested=false;",null);
   if (request==42 && cameraRequest!=null) {
    PermissionRequest pending=cameraRequest;
    cameraRequest=null;
@@ -143,7 +161,7 @@ public class MainActivity extends Activity {
       && trusted(Uri.parse(web.getUrl()))) {
    try {
     String mimeType = getContentResolver().getType(uri);
-    if ("image/jpeg".equals(mimeType) || "image/png".equals(mimeType) || "image/webp".equals(mimeType)) {
+    if ("image/jpeg".equals(mimeType) || "image/png".equals(mimeType) || "image/webp".equals(mimeType) || "application/pdf".equals(mimeType)) {
      selection = new Uri[]{uri};
     }
    } catch (SecurityException ignored) {}
@@ -152,5 +170,5 @@ public class MainActivity extends Activity {
  }
 
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
- @Override protected void onDestroy(){if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
+ @Override protected void onDestroy(){stopService(new Intent(this,JourneyLocationService.class));if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
 }

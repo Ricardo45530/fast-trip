@@ -25,6 +25,7 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
  private static final String HOME="https://ricardo45530.github.io/fast-trip/pasajeros/?app=1.0.7";
  private WebView web;
+ private android.webkit.ValueCallback<Uri[]> fileCallback;
  private GeolocationPermissions.Callback locationCallback;
  private String locationOrigin;
  private PermissionRequest cameraRequest;
@@ -35,7 +36,7 @@ public class MainActivity extends Activity {
   getWindow().setStatusBarColor(0xff090b0d);getWindow().setNavigationBarColor(0xff090b0d);
   web=new WebView(this);WebSettings settings=web.getSettings();
   settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setGeolocationEnabled(true);
-  settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+  settings.setAllowFileAccess(false);settings.setAllowContentAccess(true);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setCacheMode(WebSettings.LOAD_DEFAULT);
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return navigate(request.getUrl());}
    @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return navigate(Uri.parse(url));}
@@ -44,6 +45,11 @@ public class MainActivity extends Activity {
    }
   });
   web.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onShowFileChooser(WebView view,android.webkit.ValueCallback<Uri[]> callback,FileChooserParams params){
+    if(view.getUrl()==null||!trusted(Uri.parse(view.getUrl())))return false;
+    if(fileCallback!=null)fileCallback.onReceiveValue(null);fileCallback=callback;
+    try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp","application/pdf"}),43);}catch(Exception e){fileCallback=null;callback.onReceiveValue(null);}return true;
+   }
    @Override public void onPermissionRequest(PermissionRequest request){runOnUiThread(()->{
     if(!trusted(Uri.parse(web.getUrl()==null?"":web.getUrl())) || !"https://ricardo45530.github.io".equals(request.getOrigin().toString().replaceAll("/$",""))){request.deny();return;}
     boolean video=false;for(String resource:request.getResources())if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource))video=true;
@@ -85,11 +91,12 @@ public class MainActivity extends Activity {
   if(request==41 && cameraRequest!=null){if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)cameraRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});else cameraRequest.deny();cameraRequest=null;}
   if(request==40 && locationCallback!=null){boolean allowed=false;for(int result:results)if(result==PackageManager.PERMISSION_GRANTED)allowed=true;locationCallback.invoke(locationOrigin,allowed,false);locationCallback=null;locationOrigin=null;}
  }
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=43||fileCallback==null)return;android.webkit.ValueCallback<Uri[]> cb=fileCallback;fileCallback=null;Uri uri=result==RESULT_OK&&data!=null?data.getData():null;Uri[] selected=null;if(uri!=null&&"content".equals(uri.getScheme())&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))try{String mime=getContentResolver().getType(uri);if("image/jpeg".equals(mime)||"image/png".equals(mime)||"image/webp".equals(mime)||"application/pdf".equals(mime))selected=new Uri[]{uri};}catch(Exception ignored){}cb.onReceiveValue(selected);}
  @Override public void onBackPressed(){handleBack();}
  private void handleBack(){
   web.evaluateJavascript("(function(){var d=document.getElementById('actionDialog');if(d&&d.open){d.close();return true;}if(typeof activeScreen!=='undefined' && activeScreen!=='welcome' && activeScreen!=='reset'){screen('welcome');return true;}return false;})()",result->{if(!"true".equals(result)){if(web.canGoBack())web.goBack();else finish();}});
  }
  @Override protected void onResume(){super.onResume();DirectUpdates.resume(this);if(web!=null)web.evaluateJavascript("if(typeof currentUser!=='undefined' && currentUser && typeof loadTrips==='function')loadTrips();",null);}
  @Override protected void onPause(){DirectUpdates.pause();if(web!=null)web.evaluateJavascript("if(typeof passengerFlow!=='undefined')passengerFlow.stopCamera();",null);super.onPause();}
- @Override protected void onDestroy(){if(cameraRequest!=null)cameraRequest.deny();if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null){web.stopLoading();web.destroy();}super.onDestroy();}
+ @Override protected void onDestroy(){if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(cameraRequest!=null)cameraRequest.deny();if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null){web.stopLoading();web.destroy();}super.onDestroy();}
 }

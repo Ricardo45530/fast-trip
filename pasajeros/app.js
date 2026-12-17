@@ -167,8 +167,8 @@ $('tripForm').onsubmit=async e=>{
   message('tripMessage','Revisa la dirección en el campo Destino y vuelve a solicitar el viaje.');
   return;
  }
- if($('origin').value.trim()!==origin||(tripMaps.googleMapConfigured&&!pickupPoint)){
-  message('tripMessage','Confirma la ubicación de recogida y vuelve a solicitar el viaje.');
+ if($('origin').value.trim()!==origin||!pickupPoint){
+  message('tripMessage','Confirma la ubicación de recogida (GPS o elige una dirección) y vuelve a solicitar el viaje.');
   return;
  }
  const payload={destination_lat:destinationPoint.lat,destination_lng:destinationPoint.lng,passenger_id:uid,origin_text:origin,destination_text:destination,service_type:$('service').value,notes:$('notes').value.trim()||null,status:'pending'};
