@@ -10,13 +10,22 @@
   const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('No se pudo aplicar el QRZ');
   const w=canvas.width,h=canvas.height;ctx.drawImage(image,0,0,w,h);
-  const margin=Math.round(w*.035),size=Math.max(16,Math.round(w*.045)),padX=Math.round(size*.55),padY=Math.round(size*.36);
-  ctx.font='bold '+size+'px Arial, sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-  const boxW=Math.ceil(ctx.measureText(code).width)+2*padX,boxH=size+2*padY;
-  const x=Math.max(margin,w-margin-boxW),y=h-margin-boxH,r=Math.min(8,Math.round(size*.2));
-  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+boxW-r,y);ctx.quadraticCurveTo(x+boxW,y,x+boxW,y+r);ctx.lineTo(x+boxW,y+boxH-r);ctx.quadraticCurveTo(x+boxW,y+boxH,x+boxW-r,y+boxH);ctx.lineTo(x+r,y+boxH);ctx.quadraticCurveTo(x,y+boxH,x,y+boxH-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
-  ctx.fillStyle='rgba(10,10,10,.86)';ctx.fill();ctx.strokeStyle='#d8b45d';ctx.lineWidth=Math.max(1,Math.round(w*.002));ctx.stroke();
-  ctx.fillStyle='#f7d789';ctx.fillText(code,x+padX,y+boxH/2);
+  // Metallic, frameless typography inspired by FAST TRIP's gold/silver wordmark.
+  const margin=Math.round(w*.04),size=Math.max(18,Math.round(w*.058));
+  const digits=code.slice(4);const gap=Math.round(size*.26);
+  ctx.font='italic 900 '+size+'px "Arial Black", Arial, sans-serif';
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  const qrWidth=ctx.measureText('QRZ').width,numberWidth=ctx.measureText(digits).width;
+  const x=w-margin-qrWidth-gap-numberWidth-size*.09,y=h-margin;
+  function metallic(stops){
+   const gradient=ctx.createLinearGradient(0,y-size,0,y+size*.11);
+   for(const [offset,color] of stops)gradient.addColorStop(offset,color);return gradient;
+  }
+  ctx.shadowColor='rgba(0,0,0,.74)';ctx.shadowBlur=Math.max(2,size*.08);ctx.shadowOffsetX=1;ctx.shadowOffsetY=Math.max(1,size*.045);
+  ctx.fillStyle=metallic([[0,'#fff7d7'],[.19,'#ffe29a'],[.38,'#c18b32'],[.52,'#8c5c17'],[.63,'#ffe4a1'],[.82,'#d4a54d'],[1,'#9e6a19']]);
+  ctx.fillText('QRZ',x,y);
+  ctx.fillStyle=metallic([[0,'#fff'],[.24,'#e9e9e9'],[.40,'#a4a6a8'],[.53,'#6c6d70'],[.66,'#f5f5f5'],[.85,'#c1c3c5'],[1,'#8d9092']]);
+  ctx.fillText(digits,x+qrWidth+gap,y);
   return canvas.toDataURL('image/jpeg',.94);
  }
  window.FTVehiclePhotoCode={assignedCode,stamp};
