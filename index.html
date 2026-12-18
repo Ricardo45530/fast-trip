@@ -149,7 +149,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 </section>
 <section id="driverPanel" class="panel hidden"><h2>Panel conductor</h2><p id="driverStatus">Estado: Desconectado</p><button id="btnConectar">🟢 CONECTARSE</button><button id="btnDesconectar" class="secondary">🔴 DESCONECTARSE</button><p id="driverMessage" class="message"></p><a class="button" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">📞 Contactar administración por WhatsApp</a><p class="small">Abre el chat; para llamar, toca el icono de llamada dentro de WhatsApp.</p><button id="btnSalirConductor" class="secondary">Cerrar sesión</button></section>
 </main><footer>FAST TRIP · Guayaquil, Ecuador · Lo hacemos diferente</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=2"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=3"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script>
 'use strict';
 const SUPABASE_URL='https://ftiuzwwshcocvkvtdngm.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNcWc4KR76hOSqe9mvs9Tw_Vu4XOicE';
@@ -184,12 +184,27 @@ async function setStatus(table,id,from,to,extra={}){await requireAdmin();const {
 async function updateProfile(id,role,from,to){if(!confirm('¿Confirmar cambio de estado a '+to+'?'))return;await requireAdmin();const extra=role==='driver'&&to==='suspended'?{is_available:false}:{};const {data,error}=await client.from('profiles').update({status:to,...extra}).eq('id',id).eq('role',role).eq('status',from).select('id');if(error)throw error;if(!data?.length)throw new Error('No se confirmó la actualización.');await renderProfiles(role);}
 async function deleteAccount(id,role,name){await requireAdmin();if(!confirm('¿Solicitar eliminación DEFINITIVA de '+name+'?'))return;if(prompt('Escribe ELIMINAR para confirmar:')!=='ELIMINAR')return;const {data,error}=await client.rpc('admin_delete_account',{p_user_id:id,p_role:role});if(error)throw new Error('La eliminación segura no está configurada: '+error.message);if(data!==true)throw new Error('El servidor no confirmó la eliminación.');await renderProfiles(role);}
 
-async function reviewPassengerRequest(request,decision){
+async function reviewPassengerRequest(request,decision,row){
  await requireAdmin();
  const promptText=decision==='approved'?'¿Aprobar a '+request.full_name+' ('+request.email+')? La persona recibirá el acceso por WhatsApp en el número de su solicitud. Verifica primero su documentación.':'¿Rechazar la solicitud de '+request.full_name+'?';
  if(!confirm(promptText))return;
  if(decision==='approved'&&request.registration_kind==='adolescent'&&!confirm('¿Verificaste la identidad y representación del padre, madre o representante, su WhatsApp y el teléfono del adolescente? Sin verificación no se debe aprobar.'))return;
- const {data,error}=await client.functions.invoke('review-passenger-registration',{body:{request_id:request.id,decision,guardian_verified:request.registration_kind==='adolescent'&&decision==='approved'}});
+ let corporate_photo;
+ if(decision==='approved'){
+  const feedback=document.createElement('p');feedback.setAttribute('role','status');feedback.textContent='Generando fondo FAST TRIP de la selfie…';(row||$('listaSolicitudesPasajeros')).append(feedback);
+  try{
+   const original=await client.from('passenger_registration_requests').select('selfie_data_url').eq('id',request.id).single();
+   if(original.error||!validLegacyPhoto(original.data?.selfie_data_url))throw Error('La selfie original no está disponible.');
+   if(!window.FTVehicleBrand?.createPassengerPortrait)throw Error('Actualiza Administración para cargar el recorte de pasajeros.');
+   corporate_photo=await window.FTVehicleBrand.createPassengerPortrait(await (await fetch(original.data.selfie_data_url)).blob());
+   if(!validLegacyPhoto(corporate_photo)||corporate_photo.length>1500000)throw Error('No se pudo generar la fotografía corporativa.');
+   const preview=document.createElement('img');preview.alt='Vista previa de la foto corporativa del pasajero';preview.src=corporate_photo;preview.style.cssText='display:block;width:100%;max-width:230px;max-height:320px;object-fit:contain;border-radius:8px';feedback.after(preview);
+   feedback.textContent='Fondo FAST TRIP generado. Revisa que el rostro y la vestimenta no hayan cambiado.';
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   if(!confirm('¿Confirmas que el retrato corporativo conserva el rostro y la vestimenta de la selfie original?')){feedback.textContent='Aprobación pausada para revisar el retrato.';return;}
+  }catch(e){feedback.textContent='No se aprobó la solicitud: '+errorText(e);throw e;}
+ }
+ const {data,error}=await client.functions.invoke('review-passenger-registration',{body:{request_id:request.id,decision,corporate_photo,guardian_verified:request.registration_kind==='adolescent'&&decision==='approved'}});
  if(error){
   let detail=data?.message;
   if(!detail&&error.context){try{detail=(await error.context.json()).message;}catch{}}
@@ -211,7 +226,7 @@ async function renderPassengerRequests(){
   for(const request of data){
    const row=entry(root,[request.full_name,'Correo: '+request.email,'Teléfono: '+request.phone,'Cédula: '+request.national_id,'Dirección: '+request.address,'Recibida: '+new Date(request.created_at).toLocaleString('es-EC'),'Estado: Pendiente de revisión']);
    if(request.registration_kind==='adolescent')entry(row,['Registro de adolescente','Representante: '+request.guardian_name+' ('+request.guardian_relationship+')','WhatsApp del representante: '+request.guardian_phone,'El teléfono del pasajero corresponde al adolescente.']);
-   const approve=action(row,'Aceptar para el servicio habitual',()=>reviewPassengerRequest(request,'approved'));
+   const approve=action(row,'Aceptar para el servicio habitual',()=>reviewPassengerRequest(request,'approved',row));
    approve.disabled=true;
    if(request.has_selfie){
     action(row,'Ver selfie para revisar',async()=>{const result=await client.from('passenger_registration_requests').select('selfie_data_url').eq('id',request.id).single();if(result.error)throw result.error;if(!/^data:image\/jpeg;base64,\/9j\//.test(result.data?.selfie_data_url||''))throw new Error('La fotografía no está disponible.');let photo=row.querySelector('img');if(!photo){photo=document.createElement('img');photo.alt='Selfie aprobada por el solicitante';photo.style.cssText='display:block;width:180px;max-width:100%;border-radius:12px;margin:12px 0';row.append(photo);}photo.onload=()=>{approve.disabled=false;};photo.src=result.data.selfie_data_url;});
@@ -226,7 +241,7 @@ async function renderPassengerRequests(){
      action(box,'Descargar '+label,()=>{const bytes=Uint8Array.from(atob(match[4]),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:match[1]}));const a=document.createElement('a');a.href=url;a.download=key+'.'+(match[2]||match[3]);a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
     }
    });
-   action(row,'Rechazar solicitud',()=>reviewPassengerRequest(request,'rejected'),true);
+   action(row,'Rechazar solicitud',()=>reviewPassengerRequest(request,'rejected',row),true);
   }
  }catch(error){root.textContent='No se pudieron consultar las solicitudes: '+errorText(error);$('passengerRequestCount').textContent='No se pudo actualizar la lista.';}
 }
@@ -516,6 +531,13 @@ async function renderProfiles(role){
   for(const p of rows){
    const r=entry(root,[p.full_name||'Sin nombre','Teléfono: '+(p.phone||'No registrado'),'Estado: '+(p.status||'Sin estado')]);
    const messageType=p.status==='approved'?role+'_approved':p.status==='pending'?role+'_registration':'admin_manual';contact(r,p.phone,undefined,messageType);
+   if(role==='passenger'&&p.status==='approved'){
+    const {data:portrait,error:portraitError}=await client.from('ft_passenger_brand_photos').select('image_data_url').eq('passenger_id',p.id).maybeSingle();
+    if(!portraitError&&validLegacyPhoto(portrait?.image_data_url)){
+     const photo=document.createElement('img');photo.alt='Foto corporativa del pasajero';photo.src=portrait.image_data_url;photo.loading='lazy';photo.style.cssText='display:block;width:100%;max-width:250px;max-height:330px;object-fit:contain;border-radius:8px;margin:10px 0';r.append(photo);
+     action(r,'Ampliar foto corporativa',()=>{const large=photo.style.maxWidth==='100%';photo.style.maxWidth=large?'250px':'100%';photo.style.maxHeight=large?'330px':'80vh';});
+    }else entry(r,['Foto corporativa del pasajero pendiente.']);
+   }
    let ready=true;
    if(role==='driver'){
     const driverUnits=units.filter(v=>v.driver_id===p.id&&!v.unit_number?.startsWith('PRUEBA-')).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
