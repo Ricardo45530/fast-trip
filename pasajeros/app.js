@@ -18,7 +18,7 @@ function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefi
 function link(text,url){const a=node('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function button(text,run,cls){const b=node('button',text,cls);b.type='button';b.onclick=run;return b;}
 function connection(){ $('connection').classList.toggle('hidden',navigator.onLine); }
-function stopPolling(){if(poll)clearInterval(poll);poll=null;trips=[];cancelRequests=[];lastRender='';clearTripTracking();$('tripHistory').replaceChildren();}
+function stopPolling(){const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');}if(poll)clearInterval(poll);poll=null;trips=[];cancelRequests=[];lastRender='';clearTripTracking();$('tripHistory').replaceChildren();}
 async function checkPassenger(showWelcome=false){
  const {data,error}=await client.auth.getUser();
  if(error||!data?.user){currentUser=null;stopPolling();screen('access');return false;}
@@ -31,6 +31,7 @@ async function checkPassenger(showWelcome=false){
  passengerExperience.markReturning();if(passengerExperience.sessionUser!==currentUser.id){passengerExperience.sessionUser=currentUser.id;passengerExperience.nextLandscape();}
  message('greeting','HOLA, '+(profile.full_name||'PASAJERO').split(' ')[0].toUpperCase());
  message('profileName',profile.full_name);message('profilePhone',profile.phone||'Teléfono por confirmar con DARO');
+ const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');if(!isPlayTest){const uid=currentUser.id;void client.from('ft_passenger_brand_photos').select('image_data_url').eq('passenger_id',uid).maybeSingle().then(r=>{if(currentUser?.id===uid&&!r.error&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.data?.image_data_url||'')){photo.src=r.data.image_data_url;photo.hidden=false;}}).catch(()=>{});}}
  if(showWelcome&&!isPlayTest)window.showFastTripWelcome?.();
  if(!await passengerFlow.afterApprovedLogin({skipGuide:isPlayTest}))return false;screen('tripPanel');if(!poll)poll=setInterval(()=>{if(!document.hidden&&activeScreen==='tripPanel')void loadTrips();},tripRefreshInterval());return true;
 }
