@@ -183,6 +183,17 @@ const passengerFlow=(()=>{
   try{
    if(!tripDetails.has(trip.id)){const r=await client.rpc('passenger_trip_details',{p_trip_id:trip.id});if(!r.error&&r.data)tripDetails.set(trip.id,r.data);}
    const info=tripDetails.get(trip.id);if(info){const p=document.createElement('p');p.className='fine';p.textContent='Conductor: '+(info.driver_name||'Por confirmar')+' · Unidad: '+(info.unit_number||'Por confirmar')+' · Placa: '+(info.plate||'Por confirmar');card.append(p);}
+   if(trip.driver_id&&currentUser?.id===trip.passenger_id){
+    const result=await client.from('ft_driver_brand_photos').select('image_data_url').eq('driver_id',trip.driver_id).maybeSingle();
+    if(!card.isConnected||currentUser?.id!==trip.passenger_id)return;
+    if(!result.error&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result.data?.image_data_url||'')){
+     const section=document.createElement('div');section.style.cssText='margin:12px 0';
+     const title=document.createElement('strong');title.textContent='Tu conductor FAST TRIP';section.append(title);
+     const img=document.createElement('img');img.src=result.data.image_data_url;img.alt='Retrato corporativo del conductor asignado';img.style.cssText='display:block;width:100%;max-width:260px;max-height:380px;object-fit:contain;border-radius:8px;margin:8px 0';section.append(img);
+     const note=document.createElement('p');note.className='fine';note.textContent='Retrato corporativo con fondo y uniforme de presentación. Verifica los datos y la unidad antes de abordar.';section.append(note);
+     card.append(section);
+    }
+   }
    if(trip.vehicle_id&&currentUser?.id===trip.passenger_id){
     const section=document.createElement('div');section.style.cssText='margin:12px 0';const title=document.createElement('strong');title.textContent='Tu unidad FAST TRIP';section.append(title);card.append(section);
     const result=await client.from('ft_vehicle_brand_photos').select('view_name,image_data_url').eq('vehicle_id',trip.vehicle_id);
