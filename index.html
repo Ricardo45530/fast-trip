@@ -377,7 +377,7 @@ async function getRegistrationPhoto(bucket,path,legacy){
 async function reviewRegistrationPhotos(root,paths){
  const panel=document.createElement('div');
  panel.style.cssText='margin:12px 0;padding:12px;border:1px solid #6d542b;border-radius:9px;white-space:normal';
- const heading=document.createElement('strong');heading.textContent='Fotografías registradas';panel.append(heading);root.append(panel);
+ const heading=document.createElement('strong');heading.textContent='Fotografías originales de registro';panel.append(heading);root.append(panel);
  const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:8px';panel.append(grid);
  const results=await Promise.all(paths.map(async ([bucket,path,label,legacy])=>{
   const tile=document.createElement('div');tile.style.cssText='min-width:0;padding:8px;background:#1b1b1b;border-radius:8px';grid.append(tile);
@@ -404,6 +404,41 @@ async function reviewRegistrationPhotos(root,paths){
  }));
  return results.every(Boolean);
 }
+async function renderCorporateVehiclePhotos(root,unit){
+ const panel=document.createElement('div');panel.style.cssText='margin:12px 0;padding:12px;border:1px solid #b99746;border-radius:9px;white-space:normal';
+ const title=document.createElement('strong');title.textContent='Fotos corporativas FAST TRIP';panel.append(title);
+ const note=document.createElement('p');note.textContent='Versiones con fondo corporativo. Las fotos originales se conservan abajo para la revisión de seguridad.';note.style.cssText='font-size:13px;line-height:1.4';panel.append(note);root.append(panel);
+ const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px';panel.append(grid);
+ let records=[];
+ try{await requireAdmin();const {data,error}=await client.from('ft_vehicle_brand_photos').select('view_name,image_data_url').eq('vehicle_id',unit.id);if(error)throw error;records=data||[];}
+ catch(e){note.textContent='No se pudieron consultar las fotos corporativas.';return;}
+ for(const [slot,label] of [['front','Foto frontal FAST TRIP'],['rear','Foto posterior FAST TRIP']]){
+  const tile=document.createElement('div');tile.style.cssText='background:#1b1b1b;padding:8px;border-radius:8px;min-width:0';grid.append(tile);
+  const labelEl=document.createElement('strong');labelEl.textContent=label;tile.append(labelEl);
+  const status=document.createElement('p');status.style.cssText='font-size:13px;margin:8px 0';tile.append(status);
+  const preview=document.createElement('div');tile.append(preview);
+  const draw=value=>{
+   preview.replaceChildren();
+   if(!validLegacyPhoto(value)){status.textContent='Pendiente de fondo corporativo';return;}
+   status.textContent='Versión corporativa guardada';
+   const img=document.createElement('img');img.alt=label;img.src=value;img.loading='lazy';img.style.cssText='display:block;width:100%;max-height:400px;object-fit:contain;border-radius:6px;background:#080808';preview.append(img);
+   const expand=action(preview,'Ampliar foto',()=>{const expanded=tile.style.gridColumn==='1 / -1';tile.style.gridColumn=expanded?'':'1 / -1';img.style.maxHeight=expanded?'400px':'80vh';expand.textContent=expanded?'Ampliar foto':'Reducir foto';});
+  };
+  draw(records.find(r=>r.view_name===slot)?.image_data_url);
+  const upload=document.createElement('input');upload.type='file';upload.accept='image/jpeg,image/png,image/webp';upload.hidden=true;tile.append(upload);
+  action(tile,'Cargar foto corporativa',()=>upload.click());
+  upload.addEventListener('change',async()=>{
+   const file=upload.files?.[0];if(!file)return;
+   try{await requireAdmin();if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024)throw new Error('Usa JPG, PNG o WEBP de hasta 8 MB.');
+    const url=URL.createObjectURL(file);let value;
+    try{const image=new Image();image.src=url;await image.decode();const scale=Math.min(1,1200/Math.max(image.naturalWidth,image.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#080808';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);value=canvas.toDataURL('image/jpeg',.88);}finally{URL.revokeObjectURL(url);}
+    if(!validLegacyPhoto(value)||value.length>1500000)throw new Error('La imagen es demasiado grande.');
+    if(!confirm('¿Confirmas que es el vehículo correcto y que esta foto conserva la placa y características de la unidad? La foto original no se modifica.'))return;
+    status.textContent='Guardando...';const {error}=await client.from('ft_vehicle_brand_photos').upsert({vehicle_id:unit.id,view_name:slot,image_data_url:value,updated_at:new Date().toISOString()},{onConflict:'vehicle_id,view_name'});if(error)throw error;draw(value);
+   }catch(e){status.textContent='No se pudo guardar: '+errorText(e);}finally{upload.value='';}
+  });
+ }
+}
 function unitPhotoPaths(unit){
  const folder=unit.driver_id+'/'+unit.id+'/';
  return [['vehicle-photos',folder+'front.jpg','Foto frontal con placa'],['vehicle-photos',folder+'rear.jpg','Foto posterior con placa']];
@@ -425,6 +460,7 @@ async function renderProfiles(role){
     let latestReady=false;
     for(const [i,unit] of driverUnits.entries()){
      const group=entry(r,['Unidad: '+(unit.unit_number||'Pendiente')+' · Placa: '+(unit.plate||'Sin placa'),'Estado: '+(unit.status||'Sin estado')]);
+     await renderCorporateVehiclePhotos(group,unit);
      const unitReady=await reviewRegistrationPhotos(group,unitPhotoPaths(unit));if(i===0)latestReady=unitReady;
     }
     ready=selfieReady&&latestReady;
@@ -464,6 +500,7 @@ async function renderVehicles(){
    const exempt=!exemption.error&&exemption.data===true;
    if(exemption.error)entry(r,['No se pudo consultar la exoneración documental.']);
    if(exempt)entry(r,['Exoneración documental interna QRZ 001']);else entry(r,[v.is_owner===true?'Declara ser propietario':'No propietario: revisar certificado de autorización']);
+   await renderCorporateVehiclePhotos(r,v);
    const photosReady=await reviewRegistrationPhotos(r,unitPhotoPaths(v));
     const {data:driver,error:driverError}=await client.from('profiles').select('role,status,photo_url').eq('id',v.driver_id).maybeSingle();
     if(driverError)entry(r,['No se pudo consultar la ficha del conductor.']);
