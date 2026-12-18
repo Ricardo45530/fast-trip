@@ -149,7 +149,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 </section>
 <section id="driverPanel" class="panel hidden"><h2>Panel conductor</h2><p id="driverStatus">Estado: Desconectado</p><button id="btnConectar">🟢 CONECTARSE</button><button id="btnDesconectar" class="secondary">🔴 DESCONECTARSE</button><p id="driverMessage" class="message"></p><a class="button" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">📞 Contactar administración por WhatsApp</a><p class="small">Abre el chat; para llamar, toca el icono de llamada dentro de WhatsApp.</p><button id="btnSalirConductor" class="secondary">Cerrar sesión</button></section>
 </main><footer>FAST TRIP · Guayaquil, Ecuador · Lo hacemos diferente</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=1"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=1"></script><script src="./assets/vehicle-photo-code.js?v=1"></script><script>
 'use strict';
 const SUPABASE_URL='https://ftiuzwwshcocvkvtdngm.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNcWc4KR76hOSqe9mvs9Tw_Vu4XOicE';
@@ -421,7 +421,8 @@ async function renderCorporateVehiclePhotos(root,unit){
    preview.replaceChildren();
    if(!validLegacyPhoto(value)){status.textContent='Pendiente de fondo corporativo';return;}
    status.textContent='Versión corporativa guardada';
-   const img=document.createElement('img');img.alt=label;img.src=value;img.loading='lazy';img.style.cssText='display:block;width:100%;max-height:400px;object-fit:contain;border-radius:6px;background:#080808';preview.append(img);
+   const img=document.createElement('img');img.alt=label+(unit.unit_number?' · '+unit.unit_number:'');img.loading='lazy';img.style.cssText='display:block;width:100%;max-height:400px;object-fit:contain;border-radius:6px;background:#080808';preview.append(img);
+   if(unit.unit_number){if(window.FTVehiclePhotoCode?.assignedCode(unit.unit_number)){void window.FTVehiclePhotoCode.stamp(value,unit.unit_number).then(src=>{img.src=src;}).catch(()=>{status.textContent='No se pudo agregar el código QRZ a la foto. Actualiza el panel.';});}else status.textContent='Código QRZ no disponible para la fotografía.';}else img.src=value;
    const expand=action(preview,'Ampliar foto',()=>{const expanded=tile.style.gridColumn==='1 / -1';tile.style.gridColumn=expanded?'':'1 / -1';img.style.maxHeight=expanded?'400px':'80vh';expand.textContent=expanded?'Ampliar foto':'Reducir foto';});
   };
   draw(records.find(r=>r.view_name===slot)?.image_data_url);
