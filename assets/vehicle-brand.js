@@ -1,0 +1,51 @@
+/* FAST TRIP | Process vehicle cutouts on-device. U²-Netp (Apache-2.0), Qin et al. */
+(function(){
+'use strict';
+const RUNTIME='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const MODEL='https://huggingface.co/nfa04/u2netp-onnx/resolve/main/u2netp.onnx';
+const HASH='309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8';
+const N=320;let sessionPromise=null;let queue=Promise.resolve();
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+function loadRuntime(){if(window.ort)return Promise.resolve();return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=RUNTIME+'ort.min.js';s.crossOrigin='anonymous';s.onload=resolve;s.onerror=()=>{s.remove();reject(new Error('No se pudo iniciar el recorte automático. Revisa tu conexión.'));};document.head.append(s);});}
+function getSession(){if(!sessionPromise)sessionPromise=(async()=>{
+ await loadRuntime();const ort=window.ort;ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=RUNTIME;
+ const response=await fetch(MODEL,{credentials:'omit'});if(!response.ok)throw new Error('No se pudo descargar el modelo de recorte.');
+ const bytes=await response.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(hash!==HASH)throw new Error('No se pudo verificar el modelo de recorte.');
+ return ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+ })().catch(e=>{sessionPromise=null;throw e;});return sessionPromise;}
+function fillInterior(mask){const visited=new Uint8Array(N*N),stack=new Int32Array(N*N);let end=0,start=0;const add=(i)=>{if(!visited[i]&&mask[i]<.45){visited[i]=1;stack[end++]=i;}};
+ for(let x=0;x<N;x++){add(x);add((N-1)*N+x);}for(let y=0;y<N;y++){add(y*N);add(y*N+N-1);}
+ while(start<end){const i=stack[start++],x=i%N;if(x>0)add(i-1);if(x<N-1)add(i+1);if(i>=N)add(i-N);if(i<N*(N-1))add(i+N);}
+ // Keep internal vehicle details, especially plate and glass, from the original.
+ for(let i=0;i<mask.length;i++)if(!visited[i]&&mask[i]<.45)mask[i]=1;
+ return mask;}
+async function render(blob){
+ const bitmap=await createImageBitmap(blob);
+ try{
+  const session=await getSession(),sample=canvas(N,N),ctx=sample.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,N,N);
+  const rgb=ctx.getImageData(0,0,N,N).data;let peak=1;for(let i=0;i<rgb.length;i+=4)peak=Math.max(peak,rgb[i],rgb[i+1],rgb[i+2]);
+  const data=new Float32Array(3*N*N),mean=[.485,.456,.406],sd=[.229,.224,.225];for(let c=0;c<3;c++)for(let i=0;i<N*N;i++)data[c*N*N+i]=(rgb[i*4+c]/peak-mean[c])/sd[c];
+  const input=new window.ort.Tensor('float32',data,[1,3,N,N]);const out=await session.run({[session.inputNames[0]]:input});const values=out[session.outputNames[0]].data;if(values.length!==N*N)throw new Error('Resultado de recorte no reconocido.');
+  let min=Infinity,max=-Infinity;for(const v of values){min=Math.min(min,v);max=Math.max(max,v);}if(!Number.isFinite(min)||max-min<.05)throw new Error('No se detectó una unidad claramente visible.');
+  const mask=fillInterior(Float32Array.from(values,v=>(v-min)/(max-min)));
+  let left=N,top=N,right=0,bottom=0,solid=0;
+  const mc=canvas(N,N),mctx=mc.getContext('2d'),img=mctx.createImageData(N,N);
+  for(let i=0;i<N*N;i++){const v=mask[i],x=i%N,y=Math.floor(i/N);if(v>.55){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);solid++;}img.data[i*4+3]=Math.round(Math.max(0,Math.min(1,(v-.12)/.70))*255);}
+  if(solid<N*N*.10||solid>N*N*.88||right-left<N*.3||bottom-top<N*.22||left<2||right>N-3||top<2||bottom>N-3)throw new Error('Fotografía no apta para el recorte. Toma otra mostrando el vehículo completo y dejando espacio alrededor.');
+  mctx.putImageData(img,0,0);
+  const cut=canvas(bitmap.width,bitmap.height),cctx=cut.getContext('2d');cctx.drawImage(bitmap,0,0);cctx.globalCompositeOperation='destination-in';cctx.drawImage(mc,0,0,cut.width,cut.height);
+  const W=900,H=1200,result=canvas(W,H),g=result.getContext('2d');
+  const bg=g.createRadialGradient(W/2,650,50,W/2,650,770);bg.addColorStop(0,'#39352f');bg.addColorStop(.65,'#171719');bg.addColorStop(1,'#080809');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  const floor=g.createLinearGradient(0,850,0,H);floor.addColorStop(0,'#302b28');floor.addColorStop(1,'#111113');g.fillStyle=floor;g.fillRect(0,850,W,350);
+  g.save();g.shadowColor='#edb64b';g.shadowBlur=18;g.fillStyle='#e6b650';g.fillRect(0,846,W,3);g.restore();
+  g.textAlign='center';g.font='italic 900 85px Arial, sans-serif';const gold=g.createLinearGradient(0,65,0,155);gold.addColorStop(0,'#fff0b0');gold.addColorStop(.5,'#c08a2e');gold.addColorStop(1,'#f2d28a');g.fillStyle=gold;g.fillText('FAST',W*.31,155);const silver=g.createLinearGradient(0,65,0,155);silver.addColorStop(0,'#fff');silver.addColorStop(.5,'#aaa');silver.addColorStop(1,'#e7e7e7');g.fillStyle=silver;g.fillText('TRIP',W*.68,155);
+  g.font='italic 25px Arial, sans-serif';g.fillStyle='#eee9e2';g.fillText('LO HACEMOS DIFERENTE',W/2,202);
+  const sx=Math.max(0,Math.floor((left-5)*cut.width/N)),sy=Math.max(0,Math.floor((top-5)*cut.height/N)),ex=Math.min(cut.width,Math.ceil((right+6)*cut.width/N)),ey=Math.min(cut.height,Math.ceil((bottom+6)*cut.height/N));const sw=ex-sx,sh=ey-sy,scale=Math.min(820/sw,770/sh),dw=sw*scale,dh=sh*scale;
+  g.save();g.fillStyle='rgba(0,0,0,.65)';g.filter='blur(20px)';g.beginPath();g.ellipse(W/2,1000,dw*.46,34,0,0,Math.PI*2);g.fill();g.restore();
+  g.drawImage(cut,sx,sy,sw,sh,(W-dw)/2,1000-dh,dw,dh);
+  return result.toDataURL('image/jpeg',.88);
+ }finally{bitmap.close();}
+}
+window.FTVehicleBrand={create(blob){const task=queue.then(()=>render(blob));queue=task.catch(()=>{});return task;}};
+})();
