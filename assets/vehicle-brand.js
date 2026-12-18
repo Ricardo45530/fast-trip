@@ -47,5 +47,34 @@ async function render(blob){
   return result.toDataURL('image/jpeg',.88);
  }finally{bitmap.close();}
 }
-window.FTVehicleBrand={create(blob){const task=queue.then(()=>render(blob));queue=task.catch(()=>{});return task;}};
+async function renderPortrait(blob){
+ const bitmap=await createImageBitmap(blob);
+ try {
+  const session=await getSession(),sample=canvas(N,N),ctx=sample.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,N,N);
+  const rgb=ctx.getImageData(0,0,N,N).data;let peak=1;for(let i=0;i<rgb.length;i+=4)peak=Math.max(peak,rgb[i],rgb[i+1],rgb[i+2]);
+  const data=new Float32Array(3*N*N),mean=[.485,.456,.406],sd=[.229,.224,.225];for(let c=0;c<3;c++)for(let i=0;i<N*N;i++)data[c*N*N+i]=(rgb[i*4+c]/peak-mean[c])/sd[c];
+  const input=new window.ort.Tensor('float32',data,[1,3,N,N]),out=await session.run({[session.inputNames[0]]:input}),values=out[session.outputNames[0]].data;
+  if(values.length!==N*N)throw Error('No se pudo reconocer el retrato.');
+  let min=Infinity,max=-Infinity;for(const v of values){min=Math.min(min,v);max=Math.max(max,v);}if(!Number.isFinite(min)||max-min<.05)throw Error('No se detectó una persona con claridad.');
+  const mask=fillInterior(Float32Array.from(values,v=>(v-min)/(max-min)));
+  let left=N,top=N,right=0,bottom=0,solid=0;const mc=canvas(N,N),mctx=mc.getContext('2d'),img=mctx.createImageData(N,N);
+  for(let i=0;i<N*N;i++){const v=mask[i],x=i%N,y=Math.floor(i/N);if(v>.55){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);solid++;}img.data[i*4+3]=Math.round(Math.max(0,Math.min(1,(v-.12)/.70))*255);}
+  if(solid<N*N*.14||solid>N*N*.86||right-left<N*.32||bottom-top<N*.48||top<3)throw Error('Toma una selfie frontal que incluya la cabeza completa, hombros y pecho con camisa negra de cuello abotonado.');
+  mctx.putImageData(img,0,0);
+  const cut=canvas(bitmap.width,bitmap.height),cctx=cut.getContext('2d');cctx.drawImage(bitmap,0,0);cctx.globalCompositeOperation='destination-in';cctx.drawImage(mc,0,0,cut.width,cut.height);
+  const W=900,H=1200,result=canvas(W,H),g=result.getContext('2d');
+  const bg=g.createRadialGradient(W/2,650,70,W/2,650,740);bg.addColorStop(0,'#777577');bg.addColorStop(.62,'#28282b');bg.addColorStop(1,'#0a0a0b');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  g.save();g.shadowColor='#e9b54f';g.shadowBlur=18;g.fillStyle='#dcb452';g.fillRect(0,665,W,3);g.restore();
+  g.textAlign='center';g.font='italic 900 83px Arial,sans-serif';const gold=g.createLinearGradient(0,65,0,155);gold.addColorStop(0,'#fff1b5');gold.addColorStop(.5,'#a87824');gold.addColorStop(1,'#e9c56e');g.fillStyle=gold;g.fillText('FAST',W*.31,150);const silver=g.createLinearGradient(0,65,0,155);silver.addColorStop(0,'#fff');silver.addColorStop(.5,'#a2a2a2');silver.addColorStop(1,'#eee');g.fillStyle=silver;g.fillText('TRIP',W*.68,150);g.font='italic 24px Arial,sans-serif';g.fillStyle='#eee9e2';g.fillText('LO HACEMOS DIFERENTE',W/2,196);
+  // Portrait uses the original real head and shirt pixels. The gold motif is a graphic added only low on the shirt.
+  const sx=Math.max(0,Math.floor((left-3)*cut.width/N)),sy=Math.max(0,Math.floor((top-3)*cut.height/N)),ex=Math.min(cut.width,Math.ceil((right+4)*cut.width/N)),ey=Math.min(cut.height,Math.ceil((bottom+4)*cut.height/N));
+  const sw=ex-sx,sh=ey-sy,scale=Math.min(W/sw,975/sh),dw=sw*scale,dh=sh*scale,dx=(W-dw)/2,dy=H-dh;
+  const person=canvas(W,H),pg=person.getContext('2d');pg.drawImage(cut,sx,sy,sw,sh,dx,dy,dw,dh);g.drawImage(person,0,0);
+  const motif=canvas(W,H),mg=motif.getContext('2d');const topStripe=dy+dh*.73,bottomStripe=H;const leftStripe=dx+dw*.79,stripeWidth=Math.max(5,Math.round(dw*.014));const stripes=mg.createLinearGradient(leftStripe,0,leftStripe+stripeWidth*3,0);stripes.addColorStop(0,'#9a681a');stripes.addColorStop(.35,'#fce29a');stripes.addColorStop(.65,'#d4a44a');stripes.addColorStop(1,'#ae7c24');mg.fillStyle=stripes;mg.fillRect(leftStripe,topStripe,stripeWidth,bottomStripe-topStripe);mg.fillRect(leftStripe+stripeWidth*1.8,topStripe,stripeWidth,bottomStripe-topStripe);
+  const size=Math.max(16,Math.round(dw*.042));mg.font='italic 900 '+size+'px Arial,sans-serif';mg.textBaseline='middle';const textY=dy+dh*.80,textX=dx+dw*.17;mg.fillStyle='#e7bd5c';mg.fillText('FAST',textX,textY);mg.fillStyle='#e6e6e6';mg.fillText(' TRIP',textX+mg.measureText('FAST').width,textY);
+  mg.globalCompositeOperation='destination-in';mg.drawImage(person,0,0);g.drawImage(motif,0,0);
+  return result.toDataURL('image/jpeg',.88);
+ }finally{bitmap.close();}
+}
+window.FTVehicleBrand={create(blob){const task=queue.then(()=>render(blob));queue=task.catch(()=>{});return task;},createPortrait(blob){const task=queue.then(()=>renderPortrait(blob));queue=task.catch(()=>{});return task;}};
 })();
