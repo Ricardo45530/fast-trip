@@ -183,6 +183,16 @@ const passengerFlow=(()=>{
   try{
    if(!tripDetails.has(trip.id)){const r=await client.rpc('passenger_trip_details',{p_trip_id:trip.id});if(!r.error&&r.data)tripDetails.set(trip.id,r.data);}
    const info=tripDetails.get(trip.id);if(info){const p=document.createElement('p');p.className='fine';p.textContent='Conductor: '+(info.driver_name||'Por confirmar')+' · Unidad: '+(info.unit_number||'Por confirmar')+' · Placa: '+(info.plate||'Por confirmar');card.append(p);}
+   if(trip.vehicle_id&&currentUser?.id===trip.passenger_id){
+    const section=document.createElement('div');section.style.cssText='margin:12px 0';const title=document.createElement('strong');title.textContent='Tu unidad FAST TRIP';section.append(title);card.append(section);
+    const result=await client.from('ft_vehicle_brand_photos').select('view_name,image_data_url').eq('vehicle_id',trip.vehicle_id);
+    if(!card.isConnected||currentUser?.id!==trip.passenger_id)return;
+    const photos=result.error?[]:(result.data||[]).filter(p=>/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.image_data_url||''));
+    if(photos.length!==2){const note=document.createElement('p');note.className='fine';note.textContent='Fotografías corporativas no disponibles. Verifica la placa y consulta a DARO si lo necesitas.';section.append(note);}
+    else {const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px';section.append(grid);
+     for(const slot of ['front','rear']){const p=photos.find(x=>x.view_name===slot);if(!p)continue;const figure=document.createElement('figure');figure.style.cssText='margin:0;min-width:0';const img=document.createElement('img');img.src=p.image_data_url;img.alt=slot==='front'?'Vista frontal de tu unidad':'Vista posterior de tu unidad';img.style.cssText='display:block;width:100%;object-fit:contain;border-radius:8px;background:#111';const expand=document.createElement('button');expand.type='button';expand.className='quiet';expand.textContent=slot==='front'?'Ampliar frontal':'Ampliar posterior';expand.onclick=()=>{const open=figure.style.gridColumn==='1 / -1';figure.style.gridColumn=open?'':'1 / -1';expand.textContent=open?(slot==='front'?'Ampliar frontal':'Ampliar posterior'):'Reducir foto';};figure.append(img,expand);grid.append(figure);}
+    }
+   }
    if(trip.status==='accepted'){const r=await client.rpc('passenger_boarding_pin',{p_trip_id:trip.id});if(!r.error&&r.data){const p=document.createElement('p');p.className='boarding-pin';p.textContent='PIN de abordaje: '+r.data;card.append(p);}}
   }catch{}
  }
