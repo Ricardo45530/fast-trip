@@ -119,7 +119,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <p class="note">Aquí aparecen las solicitudes enviadas desde la app de Conductor con nombre y celular.</p>
 <p id="driverPlayTestFeedback" class="message" role="status"></p>
 <fieldset id="driverPlayTestActions" class="play-test-requests" aria-label="Solicitudes de conductor de prueba"><button id="driverPlayTestRefresh" class="secondary" type="button">Actualizar solicitudes de prueba</button><div id="driverPlayTestRequests"></div></fieldset>
-</section><h3>Conductores</h3><p class="note">La aprobación del perfil no sustituye la validación de pagos, documentos, selfie ni vehículo.</p><div id="listaConductores"></div></div>
+</section><h3>Conductores</h3><p class="note">Consulta la selfie y las fotos frontal y posterior de cada unidad, incluso después de aprobar el perfil. La aprobación no sustituye la validación de pagos ni documentos.</p><div id="listaConductores"></div></div>
 <div id="section-vehiculos" class="panel hidden"><h3>Vehículos</h3><p class="note">Ingreso: máximo 4 años de antigüedad y retiro automático al cumplir 6 años. Revisa las fotos y los documentos cargados desde la aplicación antes de habilitar.</p><div id="listaVehiculos"></div></div>
 <div id="section-cambiosunidad" class="panel hidden"><h3>Solicitudes de cambio de unidad</h3><p class="note">Primero autoriza la actualización. Después revisa los nuevos datos y aprueba o rechaza. La aprobación documental NO reasigna automáticamente el número QRZ.</p><div id="listaCambiosUnidad"></div></div>
 <div id="section-reservasqrz" class="panel hidden"><h3>Códigos QRZ reservados</h3><p class="note">Después de dos años, solo Administración puede reincorporar al conductor original con su mismo QRZ, tras verificar la nueva unidad. El código nunca se asigna a terceros.</p><div id="listaReservasQRZ"></div></div>\n<div id="section-reservas" class="panel hidden"><h3>Reservas y viajes</h3><div id="listaReservas"></div></div>
@@ -367,25 +367,79 @@ async function savePlayTest(operation){
  }
 }
 
-async function reviewRegistrationPhotos(root, paths){
- const signed=await Promise.all(paths.map(([bucket,path,label])=>client.storage.from(bucket).createSignedUrl(path,300).then(result=>({label,url:result.data?.signedUrl}))));
- for(const photo of signed){
-  if(!photo.url){entry(root,[photo.label+': pendiente de carga']);continue;}
-  const link=document.createElement('a');
-  link.href=photo.url;
-  link.textContent='Ver '+photo.label;
-  link.target='_blank';
-  link.rel='noopener noreferrer';
-  link.className='button secondary';
-  root.append(link);
- }
- return signed.every(photo=>photo.url);
+function validLegacyPhoto(value){return /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value||'');}
+async function getRegistrationPhoto(bucket,path,legacy){
+ const result=await client.storage.from(bucket).createSignedUrl(path,300);
+ if(result.data?.signedUrl)return {url:result.data.signedUrl};
+ if(validLegacyPhoto(legacy))return {url:legacy};
+ return {error:result.error};
+}
+async function reviewRegistrationPhotos(root,paths){
+ const panel=document.createElement('div');
+ panel.style.cssText='margin:12px 0;padding:12px;border:1px solid #6d542b;border-radius:9px;white-space:normal';
+ const heading=document.createElement('strong');heading.textContent='Fotografías registradas';panel.append(heading);root.append(panel);
+ const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:8px';panel.append(grid);
+ const results=await Promise.all(paths.map(async ([bucket,path,label,legacy])=>{
+  const tile=document.createElement('div');tile.style.cssText='min-width:0;padding:8px;background:#1b1b1b;border-radius:8px';grid.append(tile);
+  const title=document.createElement('strong');title.textContent=label;tile.append(title);
+  const status=document.createElement('p');status.style.cssText='font-size:13px;line-height:1.4;margin:6px 0';status.textContent='Consultando disponibilidad…';tile.append(status);
+  const preview=document.createElement('div');tile.append(preview);
+  const button=action(tile,'Ver foto',async()=>{
+   await requireAdmin();
+   preview.replaceChildren();status.textContent='Cargando fotografía…';
+   const photo=await getRegistrationPhoto(bucket,path,legacy).catch(error=>({error}));
+   if(!photo.url){status.textContent='Foto no disponible: puede faltar la carga o el permiso de acceso.';return;}
+   const img=document.createElement('img');img.alt=label;img.style.cssText='display:block;width:100%;max-height:420px;object-fit:contain;border-radius:6px;background:#080808';img.referrerPolicy='no-referrer';
+   img.onload=()=>{status.textContent='Fotografía registrada';};
+   img.onerror=()=>{preview.replaceChildren();status.textContent='No se pudo abrir la imagen. Vuelve a intentar.';};
+   preview.append(img);
+   if(!validLegacyPhoto(photo.url)){const link=document.createElement('a');link.href=photo.url;link.target='_blank';link.rel='noopener noreferrer';link.className='button secondary';link.textContent='Ampliar foto';preview.append(link);}
+   else {const expand=action(preview,'Ampliar foto',()=>{const open=tile.style.gridColumn==='1 / -1';tile.style.gridColumn=open?'':'1 / -1';img.style.maxHeight=open?'420px':'80vh';expand.textContent=open?'Ampliar foto':'Reducir foto';});}
+   img.src=photo.url;
+  });
+  button.style.marginLeft='0';button.disabled=true;
+  const initial=await getRegistrationPhoto(bucket,path,legacy).catch(error=>({error}));
+  status.textContent=initial.url?'Disponible para revisión':'Foto no disponible: revisa la carga o los permisos.';
+  button.disabled=false;return Boolean(initial.url);
+ }));
+ return results.every(Boolean);
 }
 function unitPhotoPaths(unit){
  const folder=unit.driver_id+'/'+unit.id+'/';
- return [['vehicle-photos',folder+'front.jpg','foto frontal con placa'],['vehicle-photos',folder+'rear.jpg','foto posterior con placa']];
+ return [['vehicle-photos',folder+'front.jpg','Foto frontal con placa'],['vehicle-photos',folder+'rear.jpg','Foto posterior con placa']];
 }
-async function renderProfiles(role){const id=role==='driver'?'listaConductores':'listaPasajeros',root=$(id);root.textContent='Consultando...';try{const [profiles,trial,units]=await Promise.all([list('profiles','id,full_name,phone,role,status'),managePlayTest(),role==='driver'?list('vehicles','id,driver_id,created_at,status',500):[]]);const trialIds=new Set(trial.requests.map(request=>request.id));const rows=profiles.filter(x=>x.role===role&&!trialIds.has(x.id));root.replaceChildren();if(!rows.length)root.textContent='No hay registros.';for(const p of rows){const r=entry(root,[p.full_name||'Sin nombre','Teléfono: '+(p.phone||'No registrado'),'Estado: '+(p.status||'Sin estado')]);const messageType=p.status==='approved'?role+'_approved':p.status==='pending'?role+'_registration':'admin_manual';contact(r,p.phone,undefined,messageType);if(p.status==='pending'){let ready=true;if(role==='driver'){const unit=units.filter(v=>v.driver_id===p.id).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];ready=await reviewRegistrationPhotos(r,[['driver-photos',p.id+'/profile.jpg','selfie'],...(unit?unitPhotoPaths(unit):[])]);if(!unit)entry(r,['Unidad pendiente de registro']);ready=ready&&!!unit;if(!ready)entry(r,['Aprobación pendiente: se requieren la selfie y las dos fotos de la unidad.']);}if(ready)action(r,'Aprobar',async()=>{if(role==='driver'&&!confirm('¿Revisaste la selfie y confirmas que la placa es legible en ambas fotos del vehículo?'))return;await updateProfile(p.id,role,p.status,'approved');});action(r,'Rechazar',()=>updateProfile(p.id,role,p.status,'rejected'),true);}if(p.status==='approved')action(r,'Bloquear',()=>updateProfile(p.id,role,p.status,'suspended'),true);if(p.status==='suspended')action(r,'Rehabilitar',()=>updateProfile(p.id,role,p.status,'approved'));action(r,'🗑️ Eliminar',()=>deleteAccount(p.id,role,p.full_name||'usuario'),true);}}catch(e){root.textContent=errorText(e);}}
+async function renderProfiles(role){
+ const id=role==='driver'?'listaConductores':'listaPasajeros',root=$(id);root.textContent='Consultando...';
+ try{
+  const [profiles,trial,units]=await Promise.all([list('profiles',role==='driver'?'id,full_name,phone,role,status,photo_url':'id,full_name,phone,role,status'),managePlayTest(),role==='driver'?list('vehicles','id,driver_id,created_at,status,plate,unit_number',500):[]]);
+  const trialIds=new Set(trial.requests.map(request=>request.id));const rows=profiles.filter(x=>x.role===role&&!trialIds.has(x.id));
+  root.replaceChildren();if(!rows.length)root.textContent='No hay registros.';
+  for(const p of rows){
+   const r=entry(root,[p.full_name||'Sin nombre','Teléfono: '+(p.phone||'No registrado'),'Estado: '+(p.status||'Sin estado')]);
+   const messageType=p.status==='approved'?role+'_approved':p.status==='pending'?role+'_registration':'admin_manual';contact(r,p.phone,undefined,messageType);
+   let ready=true;
+   if(role==='driver'){
+    const driverUnits=units.filter(v=>v.driver_id===p.id&&!v.unit_number?.startsWith('PRUEBA-')).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
+    const selfieReady=await reviewRegistrationPhotos(r,[['driver-photos',p.id+'/profile.jpg','Selfie del conductor',p.status!=='pending'?p.photo_url:null]]);
+    if(!driverUnits.length)entry(r,['Unidad pendiente de registro']);
+    let latestReady=false;
+    for(const [i,unit] of driverUnits.entries()){
+     const group=entry(r,['Unidad: '+(unit.unit_number||'Pendiente')+' · Placa: '+(unit.plate||'Sin placa'),'Estado: '+(unit.status||'Sin estado')]);
+     const unitReady=await reviewRegistrationPhotos(group,unitPhotoPaths(unit));if(i===0)latestReady=unitReady;
+    }
+    ready=selfieReady&&latestReady;
+   }
+   if(p.status==='pending'){
+    if(!ready)entry(r,['Aprobación pendiente: se requieren la selfie y las dos fotos de la unidad.']);
+    if(ready)action(r,'Aprobar',async()=>{if(role==='driver'&&!confirm('¿Revisaste la selfie y confirmas que la placa es legible en ambas fotos del vehículo?'))return;await updateProfile(p.id,role,p.status,'approved');});
+    action(r,'Rechazar',()=>updateProfile(p.id,role,p.status,'rejected'),true);
+   }
+   if(p.status==='approved')action(r,'Bloquear',()=>updateProfile(p.id,role,p.status,'suspended'),true);
+   if(p.status==='suspended')action(r,'Rehabilitar',()=>updateProfile(p.id,role,p.status,'approved'));
+   action(r,'🗑️ Eliminar',()=>deleteAccount(p.id,role,p.full_name||'usuario'),true);
+  }
+ }catch(e){root.textContent=errorText(e);}
+}
 async function renderVehicles(){
  const root=$('listaVehiculos');
  root.textContent='Consultando...';
@@ -407,9 +461,13 @@ async function renderVehicles(){
     });
    }
    const exemption=await client.rpc('ft_registration_document_exempt',{p_vehicle_id:v.id});
-   if(exemption.error)throw exemption.error;const exempt=exemption.data===true;
+   const exempt=!exemption.error&&exemption.data===true;
+   if(exemption.error)entry(r,['No se pudo consultar la exoneración documental.']);
    if(exempt)entry(r,['Exoneración documental interna QRZ 001']);else entry(r,[v.is_owner===true?'Declara ser propietario':'No propietario: revisar certificado de autorización']);
-   const photosReady=exempt||await reviewRegistrationPhotos(r,unitPhotoPaths(v));
+   const photosReady=await reviewRegistrationPhotos(r,unitPhotoPaths(v));
+    const {data:driver,error:driverError}=await client.from('profiles').select('role,status,photo_url').eq('id',v.driver_id).maybeSingle();
+    if(driverError)entry(r,['No se pudo consultar la ficha del conductor.']);
+    const selfieReady=await reviewRegistrationPhotos(r,[['driver-photos',v.driver_id+'/profile.jpg','Selfie del conductor',driver?.role==='driver'?driver.photo_url:null]]);
    if(v.status==='enabled'){
     action(r,'Bloquear',async()=>{
      if(!confirm('¿Bloquear vehículo?'))return;
@@ -418,23 +476,7 @@ async function renderVehicles(){
      await renderVehicles();
     },true);
    }else if(['pending','blocked'].includes(v.status)){
-    const {data:driver,error}=await client.from('profiles').select('role,status,photo_url').eq('id',v.driver_id).maybeSingle();
-    if(error)throw error;
-    let selfieReady=false;
-    if(driver?.role==='driver'&&driver.status==='approved'){
-     const selfie=await client.storage.from('driver-photos').createSignedUrl(v.driver_id+'/profile.jpg',300);
-     const legacy=driver.photo_url;
-     selfieReady=Boolean(selfie.data?.signedUrl||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(legacy||'')));
-     if(selfieReady){
-      const photo=document.createElement('img');
-      photo.src=selfie.data?.signedUrl||legacy;
-      photo.alt='Selfie del conductor';
-      photo.loading='lazy';
-      photo.style.maxWidth='100px';
-      r.append(photo);
-     }
-    }
-    if(exempt||photosReady&&selfieReady){
+    if(!exemption.error&&(exempt||photosReady&&selfieReady&&driver?.role==='driver'&&driver.status==='approved')){
      action(r,'Habilitar',async()=>{
       if(!confirm('¿Habilitar esta unidad con la aprobación de Administración?'))return;
       const {data,error}=await client.rpc('admin_enable_verified_vehicle',{p_vehicle_id:v.id});
