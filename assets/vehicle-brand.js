@@ -47,7 +47,7 @@ async function render(blob){
   return result.toDataURL('image/jpeg',.88);
  }finally{bitmap.close();}
 }
-async function renderPortrait(blob){
+async function renderPortrait(blob,uniform=true){
  const bitmap=await createImageBitmap(blob);
  try {
   const session=await getSession(),sample=canvas(N,N),ctx=sample.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,N,N);
@@ -59,7 +59,8 @@ async function renderPortrait(blob){
   const mask=fillInterior(Float32Array.from(values,v=>(v-min)/(max-min)));
   let left=N,top=N,right=0,bottom=0,solid=0;const mc=canvas(N,N),mctx=mc.getContext('2d'),img=mctx.createImageData(N,N);
   for(let i=0;i<N*N;i++){const v=mask[i],x=i%N,y=Math.floor(i/N);if(v>.55){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);solid++;}img.data[i*4+3]=Math.round(Math.max(0,Math.min(1,(v-.12)/.70))*255);}
-  if(solid<N*N*.14||solid>N*N*.86||right-left<N*.32||bottom-top<N*.48||top<3)throw Error('Toma una selfie frontal que incluya la cabeza completa, hombros y pecho con camisa negra de cuello abotonado.');
+  if(uniform&&(solid<N*N*.14||solid>N*N*.86||right-left<N*.32||bottom-top<N*.48||top<3))throw Error('Toma una selfie frontal que incluya la cabeza completa, hombros y pecho con camisa negra de cuello abotonado.');
+  if(!uniform&&(solid<N*N*.08||solid>N*N*.95||right-left<N*.20||bottom-top<N*.25))throw Error('No se detectó el rostro y la silueta de la selfie con suficiente claridad. Revisa la foto original.');
   mctx.putImageData(img,0,0);
   const cut=canvas(bitmap.width,bitmap.height),cctx=cut.getContext('2d');cctx.drawImage(bitmap,0,0);cctx.globalCompositeOperation='destination-in';cctx.drawImage(mc,0,0,cut.width,cut.height);
   const W=900,H=1200,result=canvas(W,H),g=result.getContext('2d');
@@ -70,11 +71,12 @@ async function renderPortrait(blob){
   const sx=Math.max(0,Math.floor((left-3)*cut.width/N)),sy=Math.max(0,Math.floor((top-3)*cut.height/N)),ex=Math.min(cut.width,Math.ceil((right+4)*cut.width/N)),ey=Math.min(cut.height,Math.ceil((bottom+4)*cut.height/N));
   const sw=ex-sx,sh=ey-sy,scale=Math.min(W/sw,975/sh),dw=sw*scale,dh=sh*scale,dx=(W-dw)/2,dy=H-dh;
   const person=canvas(W,H),pg=person.getContext('2d');pg.drawImage(cut,sx,sy,sw,sh,dx,dy,dw,dh);g.drawImage(person,0,0);
+  if(!uniform)return result.toDataURL('image/jpeg',.88);
   const motif=canvas(W,H),mg=motif.getContext('2d');const topStripe=dy+dh*.73,bottomStripe=H;const leftStripe=dx+dw*.79,stripeWidth=Math.max(5,Math.round(dw*.014));const stripes=mg.createLinearGradient(leftStripe,0,leftStripe+stripeWidth*3,0);stripes.addColorStop(0,'#9a681a');stripes.addColorStop(.35,'#fce29a');stripes.addColorStop(.65,'#d4a44a');stripes.addColorStop(1,'#ae7c24');mg.fillStyle=stripes;mg.fillRect(leftStripe,topStripe,stripeWidth,bottomStripe-topStripe);mg.fillRect(leftStripe+stripeWidth*1.8,topStripe,stripeWidth,bottomStripe-topStripe);
   const size=Math.max(16,Math.round(dw*.042));mg.font='italic 900 '+size+'px Arial,sans-serif';mg.textBaseline='middle';const textY=dy+dh*.80,textX=dx+dw*.17;mg.fillStyle='#e7bd5c';mg.fillText('FAST',textX,textY);mg.fillStyle='#e6e6e6';mg.fillText(' TRIP',textX+mg.measureText('FAST').width,textY);
   mg.globalCompositeOperation='destination-in';mg.drawImage(person,0,0);g.drawImage(motif,0,0);
   return result.toDataURL('image/jpeg',.88);
  }finally{bitmap.close();}
 }
-window.FTVehicleBrand={create(blob){const task=queue.then(()=>render(blob));queue=task.catch(()=>{});return task;},createPortrait(blob){const task=queue.then(()=>renderPortrait(blob));queue=task.catch(()=>{});return task;}};
+window.FTVehicleBrand={create(blob){const task=queue.then(()=>render(blob));queue=task.catch(()=>{});return task;},createPortrait(blob){const task=queue.then(()=>renderPortrait(blob,true));queue=task.catch(()=>{});return task;},createPassengerPortrait(blob){const task=queue.then(()=>renderPortrait(blob,false));queue=task.catch(()=>{});return task;}};
 })();
