@@ -120,7 +120,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <p id="driverPlayTestFeedback" class="message" role="status"></p>
 <fieldset id="driverPlayTestActions" class="play-test-requests" aria-label="Solicitudes de conductor de prueba"><button id="driverPlayTestRefresh" class="secondary" type="button">Actualizar solicitudes de prueba</button><div id="driverPlayTestRequests"></div></fieldset>
 </section><h3>Conductores</h3><p class="note">Consulta la selfie y las fotos frontal y posterior de cada unidad, incluso después de aprobar el perfil. La aprobación no sustituye la validación de pagos ni documentos.</p><div id="listaConductores"></div></div>
-<div id="section-vehiculos" class="panel hidden"><h3>Vehículos</h3><p class="note">Ingreso: máximo 4 años de antigüedad y retiro automático al cumplir 6 años. Revisa las fotos y los documentos cargados desde la aplicación antes de habilitar.</p><div id="listaVehiculos"></div></div>
+<div id="section-vehiculos" class="panel hidden"><h3>Vehículos</h3><p class="note">Ingreso: máximo 4 años de antigüedad y retiro automático al cumplir 6 años. Revisa los documentos y el respaldo privado antes de habilitar. Las fotos corporativas se generan automáticamente con la aprobación.</p><div id="listaVehiculos"></div></div>
 <div id="section-cambiosunidad" class="panel hidden"><h3>Solicitudes de cambio de unidad</h3><p class="note">Primero autoriza la actualización. Después revisa los nuevos datos y aprueba o rechaza. La aprobación documental NO reasigna automáticamente el número QRZ.</p><div id="listaCambiosUnidad"></div></div>
 <div id="section-reservasqrz" class="panel hidden"><h3>Códigos QRZ reservados</h3><p class="note">Después de dos años, solo Administración puede reincorporar al conductor original con su mismo QRZ, tras verificar la nueva unidad. El código nunca se asigna a terceros.</p><div id="listaReservasQRZ"></div></div>\n<div id="section-reservas" class="panel hidden"><h3>Reservas y viajes</h3><div id="listaReservas"></div></div>
 <div id="section-documentos" class="panel hidden"><h3>Documentos por revisar</h3><p class="note">Avisar 15 días antes del vencimiento; bloquear al día siguiente del vencimiento si no existe renovación verificada. El bloqueo real debe ejecutarse en Supabase.</p><div id="listaDocumentos"></div></div>
@@ -149,7 +149,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 </section>
 <section id="driverPanel" class="panel hidden"><h2>Panel conductor</h2><p id="driverStatus">Estado: Desconectado</p><button id="btnConectar">🟢 CONECTARSE</button><button id="btnDesconectar" class="secondary">🔴 DESCONECTARSE</button><p id="driverMessage" class="message"></p><a class="button" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">📞 Contactar administración por WhatsApp</a><p class="small">Abre el chat; para llamar, toca el icono de llamada dentro de WhatsApp.</p><button id="btnSalirConductor" class="secondary">Cerrar sesión</button></section>
 </main><footer>FAST TRIP · Guayaquil, Ecuador · Lo hacemos diferente</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=1"></script><script>
 'use strict';
 const SUPABASE_URL='https://ftiuzwwshcocvkvtdngm.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNcWc4KR76hOSqe9mvs9Tw_Vu4XOicE';
@@ -407,7 +407,7 @@ async function reviewRegistrationPhotos(root,paths){
 async function renderCorporateVehiclePhotos(root,unit){
  const panel=document.createElement('div');panel.style.cssText='margin:12px 0;padding:12px;border:1px solid #b99746;border-radius:9px;white-space:normal';
  const title=document.createElement('strong');title.textContent='Fotos corporativas FAST TRIP';panel.append(title);
- const note=document.createElement('p');note.textContent='Versiones con fondo corporativo. Las fotos originales se conservan abajo para la revisión de seguridad.';note.style.cssText='font-size:13px;line-height:1.4';panel.append(note);root.append(panel);
+ const note=document.createElement('p');note.textContent='Versiones con fondo corporativo. Solo estas fotografías serán visibles para el pasajero. El respaldo original queda privado.';note.style.cssText='font-size:13px;line-height:1.4';panel.append(note);root.append(panel);
  const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px';panel.append(grid);
  let records=[];
  try{await requireAdmin();const {data,error}=await client.from('ft_vehicle_brand_photos').select('view_name,image_data_url').eq('vehicle_id',unit.id);if(error)throw error;records=data||[];}
@@ -439,6 +439,36 @@ async function renderCorporateVehiclePhotos(root,unit){
   });
  }
 }
+function privateOriginalPhotos(root){
+ const details=document.createElement('details');details.style.cssText='margin:10px 0;color:#e5c16b';const summary=document.createElement('summary');summary.textContent='Respaldo original privado · revisión de seguridad';details.append(summary);root.append(details);details.addEventListener('toggle',()=>{if(!details.open){for(const img of details.querySelectorAll('img'))img.remove();}});return details;
+}
+async function ensureCorporateVehiclePhotos(unit,root){
+ await requireAdmin();
+ const info=document.createElement('p');info.setAttribute('role','status');info.textContent='Comprobando fotos corporativas…';root.append(info);
+ try{
+  const {data,error}=await client.from('ft_vehicle_brand_photos').select('view_name,image_data_url').eq('vehicle_id',unit.id);if(error)throw error;
+  const saved=new Set((data||[]).filter(p=>validLegacyPhoto(p.image_data_url)).map(p=>p.view_name));
+  const rows=[];
+  for(const [slot,label] of [['front','frontal'],['rear','posterior']]){
+   if(saved.has(slot))continue;
+   info.textContent='Aplicando fondo FAST TRIP a la foto '+label+'… Esto puede tardar en la primera carga.';
+   const {data:blob,error:downloadError}=await client.storage.from('vehicle-photos').download(unit.driver_id+'/'+unit.id+'/'+slot+'.jpg');
+   if(downloadError||!blob)throw new Error('No se pudo abrir la foto original '+label+'.');
+   if(!window.FTVehicleBrand)throw new Error('El módulo de recorte no está disponible. Actualiza el panel.');
+   const value=await window.FTVehicleBrand.create(blob);
+   if(!validLegacyPhoto(value)||value.length>1500000)throw new Error('No se pudo generar una fotografía corporativa válida.');
+   rows.push({vehicle_id:unit.id,view_name:slot,image_data_url:value,updated_at:new Date().toISOString()});
+  }
+  if(rows.length){
+   await requireAdmin();const {error:saveError}=await client.from('ft_vehicle_brand_photos').upsert(rows,{onConflict:'vehicle_id,view_name'});if(saveError)throw saveError;
+   await renderCorporateVehiclePhotos(root,unit);
+   info.textContent='Fotos con fondo FAST TRIP guardadas. Comprueba el resultado antes de habilitar.';
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   if(!confirm('¿Confirmas que ambas fotografías corporativas muestran la unidad completa y su placa legible?'))throw new Error('Habilitación pausada. Revisa las fotos corporativas antes de continuar.');
+  }
+  info.textContent='Fotos corporativas disponibles.';
+ }catch(e){info.textContent='Unidad no habilitada: '+errorText(e)+' Si el recorte no es correcto, carga una versión corporativa revisada desde la ficha.';throw e;}
+}
 function unitPhotoPaths(unit){
  const folder=unit.driver_id+'/'+unit.id+'/';
  return [['vehicle-photos',folder+'front.jpg','Foto frontal con placa'],['vehicle-photos',folder+'rear.jpg','Foto posterior con placa']];
@@ -461,7 +491,7 @@ async function renderProfiles(role){
     for(const [i,unit] of driverUnits.entries()){
      const group=entry(r,['Unidad: '+(unit.unit_number||'Pendiente')+' · Placa: '+(unit.plate||'Sin placa'),'Estado: '+(unit.status||'Sin estado')]);
      await renderCorporateVehiclePhotos(group,unit);
-     const unitReady=await reviewRegistrationPhotos(group,unitPhotoPaths(unit));if(i===0)latestReady=unitReady;
+     const unitReady=await reviewRegistrationPhotos(privateOriginalPhotos(group),unitPhotoPaths(unit));if(i===0)latestReady=unitReady;
     }
     ready=selfieReady&&latestReady;
    }
@@ -501,7 +531,7 @@ async function renderVehicles(){
    if(exemption.error)entry(r,['No se pudo consultar la exoneración documental.']);
    if(exempt)entry(r,['Exoneración documental interna QRZ 001']);else entry(r,[v.is_owner===true?'Declara ser propietario':'No propietario: revisar certificado de autorización']);
    await renderCorporateVehiclePhotos(r,v);
-   const photosReady=await reviewRegistrationPhotos(r,unitPhotoPaths(v));
+   const photosReady=await reviewRegistrationPhotos(privateOriginalPhotos(r),unitPhotoPaths(v));
     const {data:driver,error:driverError}=await client.from('profiles').select('role,status,photo_url').eq('id',v.driver_id).maybeSingle();
     if(driverError)entry(r,['No se pudo consultar la ficha del conductor.']);
     const selfieReady=await reviewRegistrationPhotos(r,[['driver-photos',v.driver_id+'/profile.jpg','Selfie del conductor',driver?.role==='driver'?driver.photo_url:null]]);
@@ -515,7 +545,8 @@ async function renderVehicles(){
    }else if(['pending','blocked'].includes(v.status)){
     if(!exemption.error&&(exempt||photosReady&&selfieReady&&driver?.role==='driver'&&driver.status==='approved')){
      action(r,'Habilitar',async()=>{
-      if(!confirm('¿Habilitar esta unidad con la aprobación de Administración?'))return;
+      if(!confirm('¿Habilitar esta unidad? Se aplicará automáticamente el fondo FAST TRIP antes de la aprobación.'))return;
+      await ensureCorporateVehiclePhotos(v,r);
       const {data,error}=await client.rpc('admin_enable_verified_vehicle',{p_vehicle_id:v.id});
       if(error||data!==true)throw new Error(error?.message||'No se pudo habilitar');
       await renderVehicles();
@@ -781,6 +812,8 @@ async function renderVehicleChanges(){
    if(x.status==='approved'){
     action(item,'Activar reemplazo QRZ',async()=>{
      if(!confirm('¿Confirmas que el nuevo vehículo ya fue registrado como PENDIENTE, se verificaron sus documentos, matrícula, fotos e inspección y deseas bloquear la unidad anterior y transferir su QRZ?'))return;
+     const {data:unit,error:unitError}=await client.from('vehicles').select('id,driver_id').eq('driver_id',x.driver_id).eq('plate',x.proposed_plate).eq('status','pending').is('unit_number',null).single();if(unitError||!unit)throw new Error('Nuevo vehículo pendiente no encontrado.');
+     await ensureCorporateVehiclePhotos(unit,item);
      const r=await client.rpc('admin_activate_vehicle_replacement',{p_request_id:x.id});
      if(r.error||r.data!==true)throw new Error(r.error?.message||'No se pudo transferir QRZ');
      alert('Transferencia realizada en Supabase.');await renderVehicleChanges();
@@ -803,6 +836,8 @@ async function renderReservedQrzes(){
     const vehicleId=prompt('Introduce el ID del nuevo vehículo ya registrado como pendiente y con documentación revisada:');
     if(!vehicleId)return;
     if(!confirm('¿Has verificado personalmente la documentación y autorizas recuperar '+x.retired_code+' para el conductor original?'))return;
+    const {data:unit,error:unitError}=await client.from('vehicles').select('id,driver_id').eq('id',vehicleId.trim()).eq('driver_id',x.driver_id).eq('status','pending').single();if(unitError||!unit)throw new Error('Nuevo vehículo pendiente no encontrado.');
+    await ensureCorporateVehiclePhotos(unit,r);
     const v=await client.rpc('admin_reinstate_reserved_qrz',{p_driver_id:x.driver_id,p_vehicle_id:vehicleId.trim()});
     if(v.error||v.data!==true)throw new Error(v.error?.message||'No se confirmó la reincorporación');
     await renderReservedQrzes();
