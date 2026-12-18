@@ -149,7 +149,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 </section>
 <section id="driverPanel" class="panel hidden"><h2>Panel conductor</h2><p id="driverStatus">Estado: Desconectado</p><button id="btnConectar">🟢 CONECTARSE</button><button id="btnDesconectar" class="secondary">🔴 DESCONECTARSE</button><p id="driverMessage" class="message"></p><a class="button" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">📞 Contactar administración por WhatsApp</a><p class="small">Abre el chat; para llamar, toca el icono de llamada dentro de WhatsApp.</p><button id="btnSalirConductor" class="secondary">Cerrar sesión</button></section>
 </main><footer>FAST TRIP · Guayaquil, Ecuador · Lo hacemos diferente</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=1"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=2"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script>
 'use strict';
 const SUPABASE_URL='https://ftiuzwwshcocvkvtdngm.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNcWc4KR76hOSqe9mvs9Tw_Vu4XOicE';
@@ -470,6 +470,39 @@ async function ensureCorporateVehiclePhotos(unit,root){
   info.textContent='Fotos corporativas disponibles.';
  }catch(e){info.textContent='Unidad no habilitada: '+errorText(e)+' Si el recorte no es correcto, carga una versión corporativa revisada desde la ficha.';throw e;}
 }
+async function renderDriverCorporatePhoto(root,profile){
+ const panel=document.createElement('div');panel.style.cssText='margin:12px 0;padding:12px;border:1px solid #b99746;border-radius:9px;white-space:normal';
+ const title=document.createElement('strong');title.textContent='Foto corporativa del conductor';panel.append(title);
+ const note=document.createElement('p');note.style.cssText='font-size:13px;line-height:1.4';note.textContent='Retrato de presentación FAST TRIP. La selfie original se conserva para verificar identidad.';panel.append(note);root.append(panel);
+ const preview=document.createElement('div');panel.append(preview);
+ const draw=value=>{preview.replaceChildren();if(!validLegacyPhoto(value)){preview.textContent='Pendiente de generar fondo y uniforme corporativos';return;}const img=document.createElement('img');img.alt='Foto corporativa FAST TRIP del conductor';img.src=value;img.loading='lazy';img.style.cssText='display:block;width:100%;max-width:300px;max-height:420px;object-fit:contain;border-radius:8px;background:#151515';preview.append(img);action(preview,'Ampliar foto',()=>{const expanded=img.style.maxWidth==='100%';img.style.maxWidth=expanded?'300px':'100%';img.style.maxHeight=expanded?'420px':'80vh';});};
+ try{await requireAdmin();const {data,error}=await client.from('ft_driver_brand_photos').select('image_data_url').eq('driver_id',profile.id).maybeSingle();if(error)throw error;draw(data?.image_data_url);}
+ catch(e){note.textContent='No se pudo consultar la foto corporativa.';}
+ const upload=document.createElement('input');upload.type='file';upload.accept='image/jpeg,image/png,image/webp';upload.hidden=true;panel.append(upload);action(panel,'Cargar foto corporativa',()=>upload.click());
+ upload.addEventListener('change',async()=>{const file=upload.files?.[0];if(!file)return;try{
+  await requireAdmin();if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024)throw Error('Elige JPG, PNG o WEBP de hasta 8 MB.');
+  const img=await createImageBitmap(file);const scale=Math.min(1,1200/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,canvas.width,canvas.height);img.close();const value=canvas.toDataURL('image/jpeg',.88);
+  if(!validLegacyPhoto(value)||value.length>1500000)throw Error('Imagen demasiado grande.');
+  if(!confirm('¿Confirmas que la fotografía corporativa corresponde a esta persona y conserva sus rasgos?'))return;
+  const {error}=await client.from('ft_driver_brand_photos').upsert({driver_id:profile.id,image_data_url:value,updated_at:new Date().toISOString()},{onConflict:'driver_id'});if(error)throw error;draw(value);note.textContent='Foto corporativa guardada. La original permanece privada.';
+ }catch(e){note.textContent=errorText(e);}finally{upload.value='';}});
+}
+async function ensureDriverBrand(profile,root){
+ await requireAdmin();const {data,error}=await client.from('ft_driver_brand_photos').select('image_data_url').eq('driver_id',profile.id).maybeSingle();if(error)throw error;if(validLegacyPhoto(data?.image_data_url))return;
+ const note=document.createElement('p');note.setAttribute('role','status');note.textContent='Generando retrato corporativo FAST TRIP…';root.append(note);
+ try {
+  const original=await client.storage.from('driver-photos').download(profile.id+'/profile.jpg');
+  let blob=original.data;if(!blob&&validLegacyPhoto(profile.photo_url))blob=await (await fetch(profile.photo_url)).blob();
+  if(!blob)throw Error('No hay selfie original disponible.');
+  if(!window.FTVehicleBrand?.createPortrait)throw Error('Actualiza Administración para cargar el módulo de retratos.');
+  const value=await window.FTVehicleBrand.createPortrait(blob);
+  if(!validLegacyPhoto(value)||value.length>1500000)throw Error('No se generó un retrato válido.');
+  await requireAdmin();const result=await client.from('ft_driver_brand_photos').upsert({driver_id:profile.id,image_data_url:value,updated_at:new Date().toISOString()},{onConflict:'driver_id'});if(result.error)throw result.error;
+  await renderDriverCorporatePhoto(root,profile);note.textContent='Retrato corporativo generado. Confirma el rostro y la camisa antes de aprobar.';
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(!confirm('¿Confirmas que el rostro se mantiene fiel a la selfie y que la camisa negra y los detalles dorados se ven correctamente?'))throw Error('Aprobación pausada. Revisa la versión corporativa.');
+ }catch(e){note.textContent='Conductor no aprobado: '+errorText(e)+' Puedes cargar un retrato corporativo revisado.';throw e;}
+}
 function unitPhotoPaths(unit){
  const folder=unit.driver_id+'/'+unit.id+'/';
  return [['vehicle-photos',folder+'front.jpg','Foto frontal con placa'],['vehicle-photos',folder+'rear.jpg','Foto posterior con placa']];
@@ -486,7 +519,8 @@ async function renderProfiles(role){
    let ready=true;
    if(role==='driver'){
     const driverUnits=units.filter(v=>v.driver_id===p.id&&!v.unit_number?.startsWith('PRUEBA-')).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
-    const selfieReady=await reviewRegistrationPhotos(r,[['driver-photos',p.id+'/profile.jpg','Selfie del conductor',p.status!=='pending'?p.photo_url:null]]);
+    await renderDriverCorporatePhoto(r,p);
+    const selfieReady=await reviewRegistrationPhotos(privateOriginalPhotos(r),[['driver-photos',p.id+'/profile.jpg','Selfie del conductor',p.status!=='pending'?p.photo_url:null]]);
     if(!driverUnits.length)entry(r,['Unidad pendiente de registro']);
     let latestReady=false;
     for(const [i,unit] of driverUnits.entries()){
@@ -498,11 +532,11 @@ async function renderProfiles(role){
    }
    if(p.status==='pending'){
     if(!ready)entry(r,['Aprobación pendiente: se requieren la selfie y las dos fotos de la unidad.']);
-    if(ready)action(r,'Aprobar',async()=>{if(role==='driver'&&!confirm('¿Revisaste la selfie y confirmas que la placa es legible en ambas fotos del vehículo?'))return;await updateProfile(p.id,role,p.status,'approved');});
+    if(ready)action(r,'Aprobar',async()=>{if(role==='driver'){if(!confirm('¿Revisaste la selfie original y confirmas que la placa es legible en ambas fotos del vehículo? Se aplicará el diseño corporativo.'))return;await ensureDriverBrand(p,r);}await updateProfile(p.id,role,p.status,'approved');});
     action(r,'Rechazar',()=>updateProfile(p.id,role,p.status,'rejected'),true);
    }
    if(p.status==='approved')action(r,'Bloquear',()=>updateProfile(p.id,role,p.status,'suspended'),true);
-   if(p.status==='suspended')action(r,'Rehabilitar',()=>updateProfile(p.id,role,p.status,'approved'));
+   if(p.status==='suspended')action(r,'Rehabilitar',async()=>{if(role==='driver')await ensureDriverBrand(p,r);await updateProfile(p.id,role,p.status,'approved');});
    action(r,'🗑️ Eliminar',()=>deleteAccount(p.id,role,p.full_name||'usuario'),true);
   }
  }catch(e){root.textContent=errorText(e);}
@@ -535,7 +569,8 @@ async function renderVehicles(){
    const photosReady=await reviewRegistrationPhotos(privateOriginalPhotos(r),unitPhotoPaths(v));
     const {data:driver,error:driverError}=await client.from('profiles').select('role,status,photo_url').eq('id',v.driver_id).maybeSingle();
     if(driverError)entry(r,['No se pudo consultar la ficha del conductor.']);
-    const selfieReady=await reviewRegistrationPhotos(r,[['driver-photos',v.driver_id+'/profile.jpg','Selfie del conductor',driver?.role==='driver'?driver.photo_url:null]]);
+    if(driver?.role==='driver')await renderDriverCorporatePhoto(r,{id:v.driver_id});
+    const selfieReady=await reviewRegistrationPhotos(privateOriginalPhotos(r),[['driver-photos',v.driver_id+'/profile.jpg','Selfie del conductor',driver?.role==='driver'?driver.photo_url:null]]);
    if(v.status==='enabled'){
     action(r,'Bloquear',async()=>{
      if(!confirm('¿Bloquear vehículo?'))return;
