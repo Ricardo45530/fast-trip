@@ -11,9 +11,12 @@
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('No se pudo aplicar el QRZ');
   const w=canvas.width,h=canvas.height;ctx.drawImage(image,0,0,w,h);
   // Metallic, frameless typography inspired by FAST TRIP's gold/silver wordmark.
-  const margin=Math.round(w*.04),size=Math.max(18,Math.round(w*.095));
-  const digits=code.slice(4);const gap=Math.round(size*.26);
-  ctx.font='italic 900 '+size+'px "Arial Black", Arial, sans-serif';
+  const margin=Math.round(w*.04);let size=Math.max(18,Math.round(w*.14));
+  const digits=code.slice(4);
+  const applyFont=()=>{ctx.font='italic 900 '+size+'px "Arial Black", Arial, sans-serif';};applyFont();
+  const total=ctx.measureText('QRZ').width+ctx.measureText(digits).width+size*.35;
+  if(total>w*.74){size=Math.floor(size*w*.74/total);applyFont();}
+  const gap=Math.round(size*.26);
   ctx.textAlign='left';ctx.textBaseline='alphabetic';
   const qrWidth=ctx.measureText('QRZ').width,numberWidth=ctx.measureText(digits).width;
   const x=w-margin-qrWidth-gap-numberWidth-size*.09,y=h-margin;
