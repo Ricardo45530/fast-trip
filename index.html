@@ -83,6 +83,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <button id="adminPlayTestMenu" class="hidden" data-section="pruebas">Pruebas de Google Play <span id="playTestBadge"></span></button>
 <button data-section="sugerencias">💬 Sugerencias</button>
 <button data-section="pasajeros">👤 Pasajeros <span id="passengerAlertBadge"></span></button>
+<button data-section="fotospasajeros">📷 Fotos de pasajeros</button>
 <button data-section="conductores">🚘 Conductores</button>
 <button data-section="vehiculos">🚙 Vehículos</button>
 <button data-section="cambiosunidad">🔔 Cambios de unidad</button>
@@ -113,7 +114,8 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <p class="note">Aquí aparecen las solicitudes enviadas desde la app de Pasajero con nombre y celular.</p>
 <p id="passengerPlayTestFeedback" class="message" role="status"></p>
 <fieldset id="passengerPlayTestActions" class="play-test-requests" aria-label="Solicitudes de pasajero de prueba"><button id="passengerPlayTestRefresh" class="secondary" type="button">Actualizar solicitudes de prueba</button><div id="passengerPlayTestRequests"></div></fieldset>
-</section><details id="regularPassengerApplications" open><summary>Solicitudes del servicio habitual</summary><p class="note">Estas solicitudes se enviaron por el registro habitual. Para participar en la prueba, el pasajero adulto puede enviar su nombre y celular desde la app.</p><h3>Solicitudes de registro de pasajeros</h3><p id="passengerRequestCount" class="message" role="status"></p><button id="refreshPassengerRequests" type="button">Actualizar solicitudes</button><div id="listaSolicitudesPasajeros"></div></details><h3>Autorizaciones de adolescentes por viaje</h3><button id="refreshTeenRequests">Actualizar autorizaciones</button><div id="teenRequestsAdmin"></div><h3>Cuentas de pasajeros</h3><div id="listaPasajeros"></div></div>
+</section><details id="regularPassengerApplications" open><summary>Solicitudes del servicio habitual</summary><p class="note">Estas solicitudes se enviaron por el registro habitual. Para participar en la prueba, el pasajero adulto puede enviar su nombre y celular desde la app.</p><h3>Solicitudes de registro de pasajeros</h3><p id="passengerRequestCount" class="message" role="status"></p><button id="refreshPassengerRequests" type="button">Actualizar solicitudes</button><div id="listaSolicitudesPasajeros"></div></details><h3>Autorizaciones de adolescentes por viaje</h3><button id="refreshTeenRequests">Actualizar autorizaciones</button><div id="teenRequestsAdmin"></div><h3>Cuentas de pasajeros</h3><button type="button" id="openPassengerGallery">📷 Ver fotos de pasajeros aprobados</button><div id="listaPasajeros"></div></div>
+<div id="section-fotospasajeros" class="panel hidden"><h3>Fotos corporativas de pasajeros</h3><p class="note">Solo pasajeros aprobados. Las selfies originales de seguridad permanecen privadas.</p><button id="refreshPassengerGallery" type="button">Actualizar fotografías</button><p id="passengerGalleryStatus" class="message" role="status"></p><div id="passengerGallery" class="grid"></div></div>
 <div id="section-conductores" class="panel hidden"><section id="driverPlayTest" class="play-test-inline hidden">
 <h3>Conductores de prueba</h3>
 <p class="note">Aquí aparecen las solicitudes enviadas desde la app de Conductor con nombre y celular.</p>
@@ -522,6 +524,39 @@ function unitPhotoPaths(unit){
  const folder=unit.driver_id+'/'+unit.id+'/';
  return [['vehicle-photos',folder+'front.jpg','Foto frontal con placa'],['vehicle-photos',folder+'rear.jpg','Foto posterior con placa']];
 }
+async function renderPassengerGallery(){
+ const root=$('passengerGallery'),status=$('passengerGalleryStatus');
+ root.replaceChildren();status.textContent='Consultando fotos corporativas…';
+ try{
+  await requireAdmin();
+  const {data, error}=await client.from('profiles').select('id,full_name').eq('role','passenger').eq('status','approved').order('full_name').limit(500);
+  if(error)throw error;
+  const rows=data||[];
+  if(!rows.length){status.textContent='No hay pasajeros aprobados.';return;}
+  let shown=0,failed=0;
+  for(const passenger of rows){
+   if(activeSection!=='fotospasajeros')return;
+   const card=document.createElement('article');card.className='card';const title=document.createElement('h3');title.textContent=passenger.full_name||'Pasajero';card.append(title);root.append(card);
+   const note=document.createElement('p');note.textContent='Consultando fotografía…';card.append(note);
+   async function showPhoto(){
+    await requireAdmin();
+    const result=await client.from('ft_passenger_brand_photos').select('image_data_url').eq('passenger_id',passenger.id).maybeSingle();
+    card.querySelector('.passenger-portrait')?.remove();
+    if(result.error){note.textContent='Error al consultar foto: '+errorText(result.error);return false;}
+    const value=result.data?.image_data_url;
+    if(!validLegacyPhoto(value)){note.textContent='Sin fotografía corporativa registrada.';return false;}
+    const img=document.createElement('img');img.className='passenger-portrait';img.alt='Foto corporativa de '+(passenger.full_name||'pasajero');
+    img.style.cssText='display:block;width:100%;max-height:440px;object-fit:contain;border-radius:8px;background:#080808;margin:10px auto';img.onload=()=>{note.textContent='Foto corporativa disponible';};img.onerror=()=>{note.textContent='No se pudo mostrar la imagen; vuelve a pulsar Ver fotografía.';};img.src=value;card.insertBefore(img,card.querySelector('button'));return true;
+   }
+   action(card,'Ver fotografía',async()=>{await showPhoto();});
+   action(card,'Ampliar',()=>{const img=card.querySelector('.passenger-portrait');if(!img)return;const open=card.style.gridColumn==='1 / -1';card.style.gridColumn=open?'':'1 / -1';img.style.maxHeight=open?'440px':'85vh';});
+   try{if(await showPhoto())shown++;else failed++;}catch(e){failed++;note.textContent=errorText(e);}
+  }
+  status.textContent=shown+' fotos disponibles de '+rows.length+' pasajeros aprobados.'+(failed?' '+failed+' no pudieron cargarse o están pendientes.':'');
+ }catch(e){status.textContent='No se pudo consultar la galería: '+errorText(e);}
+}
+$('refreshPassengerGallery').onclick=()=>renderPassengerGallery();
+$('openPassengerGallery').onclick=()=>section('fotospasajeros');
 async function renderProfiles(role){
  const id=role==='driver'?'listaConductores':'listaPasajeros',root=$(id);root.textContent='Consultando...';
  try{
@@ -903,7 +938,7 @@ async function renderReservedQrzes(){
   }
  }catch(e){root.textContent=errorText(e);}
 }
-const renderers={pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
+const renderers={pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),fotospasajeros:renderPassengerGallery,conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
 async function section(name){if(!(await admin())){say('adminMessage','Acceso no autorizado.');return;}for(const s of Object.keys(renderers))hide('section-'+s);show('section-'+name);activeSection=name;for(const button of document.querySelectorAll('[data-section]')){if(button.dataset.section===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}await renderers[name]();}
 function showAvailability(available){say('driverStatus','Estado: '+(available?'Conectado':'Desconectado'));$('btnConectar').disabled=available;$('btnDesconectar').disabled=!available;}
 const adminWelcome = $('adminWelcome');
