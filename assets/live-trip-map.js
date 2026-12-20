@@ -3,7 +3,7 @@
 const liveTripMap = (() => {
   const staleAfterMs = 120000;
 
-  function create(container) {
+  function create(container, {defaultCenter = null} = {}) {
     let map;
     let markers = {};
     let lastStops = '';
@@ -22,7 +22,7 @@ const liveTripMap = (() => {
         ['destination', destination, 'Destino del viaje', 'destination'],
         ['vehicle', vehicle, fresh ? 'Vehículo' : 'Última ubicación del vehículo', fresh ? 'vehicle' : 'stale']
       ].filter(([, point]) => point);
-      if (!points.length) {
+      if (!points.length && !defaultCenter) {
         clear();
         return;
       }
@@ -31,6 +31,7 @@ const liveTripMap = (() => {
       if (!container.clientWidth) return;
       if (!map) {
         map = L.map(container, {scrollWheelZoom: false});
+        if(defaultCenter) map.setView(defaultCenter, 13);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
           maxZoom: 19,
           attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
@@ -66,7 +67,8 @@ const liveTripMap = (() => {
       const stopSignature = JSON.stringify([status, pickup, destination, Boolean(vehicle)]);
       if (lastStops !== stopSignature) {
         const bounds = points.map(([, point]) => [point.lat, point.lng]);
-        map.fitBounds(bounds, {padding: [35, 35], maxZoom: 16, animate: false});
+        if(bounds.length) map.fitBounds(bounds, {padding: [35, 35], maxZoom: 16, animate: false});
+        else if(defaultCenter) map.setView(defaultCenter, 13);
         lastStops = stopSignature;
       } else if (vehicle && !map.getBounds().contains([vehicle.lat, vehicle.lng])) {
         map.panTo([vehicle.lat, vehicle.lng], {animate: false});
