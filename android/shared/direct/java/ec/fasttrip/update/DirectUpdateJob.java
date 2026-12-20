@@ -32,15 +32,19 @@ public final class DirectUpdateJob extends JobService {
     static final String EXTRA_VERSION = "fasttrip.update.version";
     private static final long MAX_APK_BYTES = 20 * 1024 * 1024;
     private volatile Thread worker;
+    private static final java.util.concurrent.atomic.AtomicBoolean CHECKING = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        if(!CHECKING.compareAndSet(false,true))return false;
+        final String mode=params.getExtras().getString("mode", "background");
         worker = new Thread(() -> {
             try {
-                checkForUpdate();
+                checkForUpdate(mode);
             } catch (IOException | JSONException | PackageManager.NameNotFoundException | RuntimeException error) {
                 Log.w("FastTripUpdate", "No se pudo completar la comprobación de actualización", error);
             } finally {
+                CHECKING.set(false);
                 if (worker == Thread.currentThread()) jobFinished(params, false);
             }
         }, "fast-trip-update");
@@ -56,15 +60,17 @@ public final class DirectUpdateJob extends JobService {
         return true;
     }
 
-    private void checkForUpdate() throws IOException, JSONException, PackageManager.NameNotFoundException {
-        if (DirectUpdates.appVisible) return;
+    private void checkForUpdate(String mode) throws IOException, JSONException, PackageManager.NameNotFoundException {
+        boolean explicit="install".equals(mode), checkOnly="check".equals(mode);
+        if (!explicit&&!checkOnly&&(DirectUpdates.appVisible||DirectUpdates.driverJourneyActive(this))) return;
         PackageManager packages = getPackageManager();
         PackageInfo installed = packages.getPackageInfo(getPackageName(), 0);
         ReleaseChannel channel = ReleaseChannel.forPackage(getPackageName());
         String version = findNewVersion(channel, installed.versionName);
         if (version == null) return;
-        if (Build.VERSION.SDK_INT < 31 || !packages.canRequestPackageInstalls()) {
+        if (checkOnly || Build.VERSION.SDK_INT < 28 || !packages.canRequestPackageInstalls()) {
             DirectUpdates.preferences(this).edit().putString("confirmation_version", version).apply();
+            if(checkOnly)DirectUpdates.updateAvailable();
             return;
         }
 
@@ -81,7 +87,7 @@ public final class DirectUpdateJob extends JobService {
                     || !sameSigners(current, archive)) {
                 throw new IOException("El APK no coincide con la versión o la firma instalada");
             }
-            if (!DirectUpdates.appVisible && !Thread.currentThread().isInterrupted()) install(file, version);
+            if ((explicit||!DirectUpdates.appVisible) && !DirectUpdates.driverJourneyActive(this) && !Thread.currentThread().isInterrupted()) install(file, version,explicit);
         } finally {
             file.delete();
         }
@@ -168,12 +174,12 @@ public final class DirectUpdateJob extends JobService {
         }
     }
 
-    private void install(File file, String version) throws IOException {
+    private void install(File file, String version, boolean explicit) throws IOException {
         PackageInstaller installer = getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(getPackageName());
         params.setSize(file.length());
-        params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        if(Build.VERSION.SDK_INT>=31)params.setRequireUserAction(explicit?PackageInstaller.SessionParams.USER_ACTION_REQUIRED:PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = installer.createSession(params);
         boolean committed = false;
         try (PackageInstaller.Session session = installer.openSession(id)) {
@@ -182,10 +188,10 @@ public final class DirectUpdateJob extends JobService {
                 copy(input, output, MAX_APK_BYTES);
                 session.fsync(output);
             }
-            if (DirectUpdates.appVisible || Thread.currentThread().isInterrupted()) return;
-            Intent result = new Intent(this, UpdateResultReceiver.class).putExtra(EXTRA_VERSION, version);
+            if ((!explicit&&DirectUpdates.appVisible)||DirectUpdates.driverJourneyActive(this)||Thread.currentThread().isInterrupted()) return;
+            Intent result = new Intent(this, UpdateResultReceiver.class).putExtra(EXTRA_VERSION, version).putExtra("explicit",explicit);
             PendingIntent callback = PendingIntent.getBroadcast(this, id, result,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
             session.commit(callback.getIntentSender());
             committed = true;
         } finally {
