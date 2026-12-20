@@ -8,6 +8,7 @@ const ACTIVE=['pending','offered','accepted','in_progress'];
 const STATUS={pending:'Buscando conductor',offered:'Esperando confirmación',accepted:'Conductor asignado',in_progress:'En camino a tu destino',completed:'Viaje completado',cancelled:'Viaje cancelado',rejected:'Solicitud rechazada',no_driver:'Sin conductor disponible'};
 const MONEY=new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'});
 let teenRequests=[];
+let journeyKey='';
 let submittingTrip=false;
 let client,currentUser=null,profile=null,recovering=false,trips=[],cancelRequests=[],loading=false,poll=null,pickup=null,action=null,lastRender='',activeScreen='welcome';
 function screen(id){if(id!=='registration')passengerFlow.stopCamera();if(id==='registration'&&!passengerExperience.hasAcceptedTerms())id='terms';activeScreen=id;for(const name of ['welcome','terms','access','activate','registration','registrationPending','guide','daroWelcome','reset','tripPanel','playTest'])$(name)?.classList.toggle('hidden',name!==id);window.scrollTo(0,0);}
@@ -18,7 +19,7 @@ function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefi
 function link(text,url){const a=node('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function button(text,run,cls){const b=node('button',text,cls);b.type='button';b.onclick=run;return b;}
 function connection(){ $('connection').classList.toggle('hidden',navigator.onLine); }
-function stopPolling(){const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');}if(poll)clearInterval(poll);poll=null;trips=[];cancelRequests=[];lastRender='';clearTripTracking();$('tripHistory').replaceChildren();}
+function stopPolling(){const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');}if(poll)clearInterval(poll);poll=null;trips=[];cancelRequests=[];lastRender='';journeyKey='';clearTripTracking();$('tripHistory').replaceChildren();}
 async function checkPassenger(showWelcome=false){
  const {data,error}=await client.auth.getUser();
  if(error||!data?.user){currentUser=null;stopPolling();screen('access');return false;}
@@ -49,14 +50,14 @@ async function loadTrips(){
  if(t.error)throw t.error;
  if(teen.error)throw teen.error;teenRequests=teen.data||[];trips=(t.data||[]).map(x=>({...x,already_rated:!rated.error&&rated.data.some(r=>r.trip_id===x.id)}));cancelRequests=c.data||[];if(!fees.error){const pending=fees.data.filter(x=>x.status==='pending'),due=fees.data.filter(x=>x.status==='awaiting_collection');message('companyFeeNotice',pending.length?'Cargo de USD 1,00 para el próximo viaje. '+pending[0].reason:due.length?'Tienes '+due.length+' cargo(s) pendiente(s) de depósito a FAST TRIP. Consulta a DARO.':'');}await passengerFlow.refreshEta(trips);if(await passengerFlow.processTrips(trips))return;
  message('syncStatus',c.error?'Viajes actualizados. No se pudieron consultar las cancelaciones.':'Actualizado a las '+new Date().toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})+' · se actualiza cada '+tripRefreshInterval()/1000+' segundos');
- const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
+ const journey=trips.find(t=>ACTIVE.includes(t.status));const newJourneyKey=journey?journey.id+':'+journey.status:'';if(newJourneyKey&&newJourneyKey!==journeyKey){tab('history');window.scrollTo(0,0);}journeyKey=newJourneyKey;$('tripPanel').classList.toggle('ft-journey-active',!!journey);const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
  await refreshTripTracking();
  const active=trips.some(x=>ACTIVE.includes(x.status));$('sendBtn').disabled=active||submittingTrip;
  if(active)message('tripMessage','Ya tienes una solicitud activa. Consulta su estado en Mis viajes.');
  }catch(e){message('syncStatus',errorText(e)+' Se conserva la última información disponible.');}finally{loading=false;}
 }
 function renderTrips(){
- const root=$('tripHistory');clearTripTracking();root.replaceChildren();
+ const root=$('tripHistory');const activeTrip=trips.find(t=>ACTIVE.includes(t.status));for(const [id,view] of tripTracking){if(id!==activeTrip?.id){view.map.clear();tripTracking.delete(id);}}$('ftPassengerJourney').hidden=!activeTrip;root.replaceChildren();
  for(const request of teenRequests){const card=node('article',undefined,'card');card.append(node('h3','Solicitud de adolescente'),node('p',request.origin_text+' → '+request.destination_text),node('p',request.status==='authorized'?'Autorización recibida. Pendiente de verificación de Administración.':'Pendiente de autorización del representante por WhatsApp.'),node('p','Referencia: '+request.id,'fine'));root.append(card);}
  if(!trips.length&&!teenRequests.length){root.append(node('p','Tu próximo destino te espera. Aquí aparecerán tus viajes.','empty'));return;}
  for(const t of trips){
@@ -79,7 +80,7 @@ function renderTrips(){
   actions.append(button('Pedir asistencia',()=>openAction('panic',t),'danger'));
   actions.append(link('Hablar con DARO',whatsapp('Hola DARO, necesito ayuda con el viaje '+t.id+'.')));
  }
- if(ACTIVE.includes(t.status))addTripTracking(t,card);
+ if(t.id===activeTrip?.id)addTripTracking(t);
  if(['accepted','in_progress'].includes(t.status)){
   actions.append(button('Compartir viaje',()=>shareTrip(t,card)));
  }
@@ -90,17 +91,16 @@ function renderTrips(){
 const tripTracking = new Map();
 function clearTripTracking(){
  for(const view of tripTracking.values())view.map.clear();
- tripTracking.clear();
+ tripTracking.clear();$('ftPassengerJourney').hidden=true;$('tripPanel').classList.remove('ft-journey-active');
 }
-function addTripTracking(trip,card){
- const canvas=node('div',undefined,'ft-live-map');
- canvas.hidden=true;
- canvas.setAttribute('aria-label','Mapa del viaje');
- const note=node('p','', 'fine');
- card.append(canvas,note);
- const map=liveTripMap.create(canvas);
- const view={trip,map,note,lastPoint:null};
- tripTracking.set(trip.id,view);
+function addTripTracking(trip){
+ if(typeof liveTripMap==='undefined')return;
+ const canvas=$('ftPassengerMap'),note=$('ftPassengerMapNote');
+ $('ftPassengerJourney').hidden=false;
+ $('ftPassengerJourneyTitle').textContent=trip.arrived_at&&trip.status==='accepted'?'Tu conductor ha llegado':STATUS[trip.status]||'Tu viaje';
+ let view=tripTracking.get(trip.id);
+ if(!view){view={trip,map:liveTripMap.create(canvas,{defaultCenter:[-2.17,-79.92]}),note,lastPoint:null};tripTracking.set(trip.id,view);}
+ else view.trip=trip;
  updateTripTracking(view);
 }
 function updateTripTracking(view, failed=false){
@@ -118,7 +118,7 @@ function updateTripTracking(view, failed=false){
  const stops=trip.status==='in_progress'?'Naranja: destino.':'Azul: recogida · Naranja: destino.';
  const status=vehicle
   ? (fresh?'Verde: vehículo · Actualizado a las ':'Gris: última ubicación · ') + new Date(lastPoint.recorded_at).toLocaleTimeString('es-EC')
-  : active?'Esperando la ubicación del conductor.':'Esperando asignación del conductor.';
+  : active?'Esperando la ubicación del conductor.':'Buscando un conductor cercano.';
  note.textContent=stops+' '+status+(failed?' No se pudo actualizar.':'');
 }
 async function refreshTripTracking(){
