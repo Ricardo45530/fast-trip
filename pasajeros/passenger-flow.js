@@ -31,6 +31,10 @@ const passengerFlow=(()=>{
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:960}},audio:false});selfie='';photoConsent=null;el('selfiePreview').classList.add('hidden');el('approvePhoto').classList.add('hidden');el('registrationSubmit').disabled=true;el('selfieCamera').classList.remove('hidden');el('selfieCamera').srcObject=stream;await el('selfieCamera').play();el('takePhoto').textContent='Capturar selfie';message('selfieStatus','Mira a la cámara y pulsa «Capturar selfie».');}catch(e){stopCamera();message('selfieStatus','No se pudo abrir la cámara. Revisa el permiso o actualiza la app. También puedes abrir este registro en tu navegador.');el('cameraBrowserFallback').classList.remove('hidden');}finally{el('takePhoto').disabled=false;}
  }
  el('takePhoto').onclick=takePhoto;
+ const photoFile=document.createElement('input');photoFile.type='file';photoFile.accept='image/jpeg,image/png,image/webp';photoFile.hidden=true;photoFile.id='registrationPhotoFile';
+ const fileButton=document.createElement('button');fileButton.type='button';fileButton.className='outline';fileButton.textContent='Cargar archivo de foto';el('takePhoto').after(photoFile,fileButton);
+ fileButton.onclick=()=>photoFile.click();
+ photoFile.onchange=async()=>{const f=photoFile.files?.[0];if(!f)return;stopCamera();selfie='';photoConsent=null;el('registrationSubmit').disabled=true;el('approvePhoto').classList.add('hidden');try{if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10*1024*1024)throw Error('Elige una imagen JPG, PNG o WEBP de hasta 10 MB.');const url=URL.createObjectURL(f);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);let quality=.85;do{selfie=canvas.toDataURL('image/jpeg',quality);quality-=.1;}while(selfie.length>200000&&quality>.2);}finally{URL.revokeObjectURL(url);}if(!/^data:image\/jpeg;base64,\/9j\//.test(selfie)||selfie.length>200000){selfie='';throw Error('No se pudo preparar la foto. Prueba otra imagen.');}el('selfiePreview').src=selfie;el('selfiePreview').classList.remove('hidden');const approve=el('approvePhoto');approve.classList.remove('hidden');approve.disabled=false;approve.textContent='¿Apruebas enviar esta foto?';approve.setAttribute('aria-pressed','false');message('selfieStatus','Revisa y aprueba tu foto.');}catch(e){message('selfieStatus',e.message);el('selfiePreview').classList.add('hidden');}finally{photoFile.value='';}};
  el('approvePhoto').onclick=()=>{if(!selfie)return;photoConsent=new Date().toISOString();el('approvePhoto').setAttribute('aria-pressed','true');el('approvePhoto').textContent='Foto aprobada para enviar ✓';el('approvePhoto').disabled=true;el('registrationSubmit').disabled=false;message('selfieStatus','Foto aprobada. Se adjuntará cuando envíes tu solicitud.');};
  const registrationKind=el('registrationKind');
  registrationKind.onchange=()=>{
@@ -40,8 +44,8 @@ const passengerFlow=(()=>{
  async function submitRegistration(event){
   event.preventDefault();const form=event.currentTarget;if(!client)return message('registrationMessage','No se pudo conectar. Intenta nuevamente.');
   if(!selfie||!photoConsent)return message('registrationMessage','Toma tu selfie y aprueba su envío antes de continuar.');
-  const consent=passengerExperience.termsReceipt();if(!consent.acceptedAt){screen('terms');return;}
-  const btn=el('registrationSubmit');btn.disabled=true;
+  const consent=passengerExperience.termsReceipt();if(!consent.acceptedAt||consent.version!=='2026-11-11'){message('termsMessage','Acepta los términos vigentes para completar el registro.');screen('terms');return;}
+  const btn=el('registrationSubmit');btn.disabled=true;message('registrationMessage','Enviando solicitud a Administración…');
   try{
    const f=new FormData(form),payload={};for(const k of ['full_name','national_id','phone','email','address'])payload[k]=String(f.get(k)||'').trim();
    if(payload.full_name.split(/\s+/).length<2)throw new Error('Escribe tus nombres y apellidos completos.');
@@ -59,14 +63,14 @@ const passengerFlow=(()=>{
     payload[key]=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('No se pudo leer el documento.'));reader.readAsDataURL(file);});
    }
    // Retry the same in-memory submission with the same key, rather than creating duplicates.
-   const signature=JSON.stringify(payload);if(submitRegistration.signature!==signature){submitRegistration.key=crypto.randomUUID();submitRegistration.signature=signature;}payload.request_key=submitRegistration.key;
+   const signature=JSON.stringify(payload);if(submitRegistration.signature!==signature){submitRegistration.key=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));submitRegistration.signature=signature;}payload.request_key=submitRegistration.key;
    const submissionClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'fasttrip.registration.anon',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
    const result=await submissionClient.from('passenger_registration_requests').insert(payload);
-   if(result.error&&result.error.code!=='23505')throw result.error;
+   if(result.error)throw result.error;
    form.reset();registrationKind.onchange();selfie='';photoConsent=null;stopCamera();el('selfiePreview').removeAttribute('src');el('selfiePreview').classList.add('hidden');el('approvePhoto').classList.add('hidden');el('takePhoto').textContent='Tomar foto';
-   screen('registrationPending');
+   const receipt=document.getElementById('registrationReceipt');if(receipt)receipt.textContent='Solicitud recibida por Administración. Referencia: '+payload.request_key.slice(-8).toUpperCase();screen('registrationPending');
    submitRegistration.signature=null;submitRegistration.key=null;
-  }catch(e){message('registrationMessage',e.code?errorText(e):(e.message||errorText(e)));}finally{btn.disabled=!photoConsent;}
+  }catch(e){const detail=e.code==='23505'?'Ya existe una solicitud con esos datos o esta referencia. Consulta a Administración antes de repetirla.':e.code==='23514'?'Revisa los datos, los documentos y la fotografía.':e.code==='42501'?'El servidor rechazó la solicitud. Contacta a DARO.':e.message||errorText(e);message('registrationMessage','No se confirmó el envío: '+detail);}finally{btn.disabled=!photoConsent;}
  }
  function contactPayload(prefix){const result={},numbers=[];for(let i=1;i<=3;i++){result['contact_'+i+'_name']=el(prefix+i+'Name').value.trim();const n=phone(el(prefix+i+'Phone').value);if(numbers.includes(n))throw new Error('Registra tres números de contacto diferentes.');numbers.push(n);result['contact_'+i+'_phone']=n;}return result;}
  function fillContacts(prefix){for(let i=1;i<=3;i++){el(prefix+i+'Name').value=preferences?.['contact_'+i+'_name']||'';el(prefix+i+'Phone').value=preferences?.['contact_'+i+'_phone']||'';}}
