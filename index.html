@@ -560,11 +560,17 @@ $('openPassengerGallery').onclick=()=>section('fotospasajeros');
 async function renderProfiles(role){
  const id=role==='driver'?'listaConductores':'listaPasajeros',root=$(id);root.textContent='Consultando...';
  try{
-  const [profiles,trial,units]=await Promise.all([list('profiles',role==='driver'?'id,full_name,phone,role,status,photo_url':'id,full_name,phone,role,status'),managePlayTest(),role==='driver'?list('vehicles','id,driver_id,created_at,status,plate,unit_number',500):[]]);
+  const [profiles,trial,units,ops]=await Promise.all([list('profiles',role==='driver'?'id,full_name,phone,role,status,photo_url':'id,full_name,phone,role,status'),managePlayTest(),role==='driver'?list('vehicles','id,driver_id,created_at,status,plate,unit_number',500):[],role==='driver'?client.from('ft_driver_operational_approvals').select('driver_id,enabled_at'):Promise.resolve({data:[]})]);
+  if(ops.error)throw ops.error;const operationalIds=new Set((ops.data||[]).map(x=>x.driver_id));
   const trialIds=new Set(trial.requests.map(request=>request.id));const rows=profiles.filter(x=>x.role===role&&!trialIds.has(x.id));
   root.replaceChildren();if(!rows.length)root.textContent='No hay registros.';
   for(const p of rows){
    const r=entry(root,[p.full_name||'Sin nombre','Teléfono: '+(p.phone||'No registrado'),'Estado: '+(p.status||'Sin estado')]);
+   if(role==='driver'&&p.status==='approved'){
+    if(operationalIds.has(p.id)){const enabled=document.createElement('button');enabled.type='button';enabled.disabled=true;enabled.textContent='✓ CONDUCTOR HABILITADO';enabled.style.cssText='opacity:1;background:#195c37;color:white;border:1px solid #5ab982;cursor:default';r.append(enabled);}
+    else action(r,'HABILITAR CONDUCTOR',async()=>{if(!units.some(v=>v.driver_id===p.id&&v.status==='enabled'&&v.unit_number?.startsWith('QRZ')))throw new Error('Primero habilita la unidad QRZ del conductor.');if(!confirm('¿Habilitar a este conductor para operar FAST TRIP? Esta autorización inicial se realiza una sola vez. Se mantienen los controles de seguridad, teléfono y vigencia.'))return;await requireAdmin();const {error}=await client.from('ft_driver_operational_approvals').insert({driver_id:p.id});if(error&&error.code!=='23505')throw error;const result=await client.from('ft_driver_operational_approvals').select('driver_id,enabled_at').eq('driver_id',p.id).maybeSingle();if(result.error||!result.data)throw new Error('No se pudo confirmar la habilitación.');await renderProfiles('driver');});
+    action(r,'Autorizar / revisar teléfono',()=>section('biometria'));
+   }
    const messageType=p.status==='approved'?role+'_approved':p.status==='pending'?role+'_registration':'admin_manual';contact(r,p.phone,undefined,messageType);
    if(role==='passenger'&&p.status==='approved'){
     const {data:portrait,error:portraitError}=await client.from('ft_passenger_brand_photos').select('image_data_url').eq('passenger_id',p.id).maybeSingle();
@@ -592,7 +598,7 @@ async function renderProfiles(role){
     if(ready)action(r,role==='driver'?'Aprobar conductor':'Aprobar',async()=>{if(role==='driver'){if(!confirm('¿Revisaste la selfie original y confirmas que la placa es legible en ambas fotos del vehículo? Se aplicará el diseño corporativo.'))return;await ensureDriverBrand(p,r);}await updateProfile(p.id,role,p.status,'approved');});
     action(r,'Rechazar',()=>updateProfile(p.id,role,p.status,'rejected'),true);
    }
-   if(p.status==='approved'){if(role==='driver'){const approved=document.createElement('button');approved.type='button';approved.disabled=true;approved.textContent='✓ CONDUCTOR APROBADO';approved.style.cssText='opacity:1;background:#195c37;color:white;border:1px solid #5ab982;cursor:default';r.append(approved);action(r,'Autorizar / revisar teléfono',()=>section('biometria'));}action(r,'Bloquear',()=>updateProfile(p.id,role,p.status,'suspended'),true);}
+   if(p.status==='approved')action(r,'Bloquear',()=>updateProfile(p.id,role,p.status,'suspended'),true);
    if(p.status==='suspended')action(r,'Rehabilitar',async()=>{if(role==='driver')await ensureDriverBrand(p,r);await updateProfile(p.id,role,p.status,'approved');});
    action(r,'🗑️ Eliminar',()=>deleteAccount(p.id,role,p.full_name||'usuario'),true);
   }
