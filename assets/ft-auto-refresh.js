@@ -10,7 +10,7 @@ document.addEventListener('change',e=>{const el=e.target;if(el?.matches?.('input
 document.addEventListener('reset',e=>{for(const el of e.target.querySelectorAll('input,textarea,select'))dirty.delete(el);},true);
 const resourceSet=()=>{
  const out=new Set([new URL('./index.html',location.href).href]);
- const add=value=>{if(!value)return;try{const url=new URL(value,location.href);if(url.origin!==location.origin||!url.pathname.startsWith('/fast-trip/')||!(/\.(?:js|css|html|webmanifest|png|jpg|jpeg|webp|svg|woff2)$/i.test(url.pathname)))return;url.hash='';out.add(url.href);}catch{}};
+ const add=value=>{if(!value)return;try{const url=new URL(value,location.href);if(url.origin!==location.origin||!(/\.(?:js|css|html|webmanifest|png|jpg|jpeg|webp|svg|woff2)$/i.test(url.pathname)))return;url.hash='';out.add(url.href);}catch{}};
  document.querySelectorAll('script[src],link[rel="stylesheet"][href],link[rel="manifest"][href],img[src]').forEach(el=>add(el.src||el.href));
  for(const r of performance.getEntriesByType('resource'))if(['script','link','css','img'].includes(r.initiatorType))add(r.name);
  return Array.from(out).slice(0,40);
@@ -35,7 +35,7 @@ async function safe(){
  try{return typeof window.ftCanAutoRefresh==='function'&&await window.ftCanAutoRefresh()===true;}catch{return false;}
 }
 async function apply(){
- if(!changed||reloadScheduled||!await safe())return;
+ if(!changed||reloadScheduled||!await safe()||document.hidden||Date.now()-lastInput<QUIET_MS)return;
  reloadScheduled=true;
  const url=new URL(location.href);
  url.searchParams.set('ft_reload',Date.now().toString(36));
