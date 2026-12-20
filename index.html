@@ -95,10 +95,10 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <button data-section="videollamadas">📹 Videollamadas</button>
 <button data-section="cancelaciones">🚨 Cancelaciones</button>
 <button data-section="seguridad">🛡️ Centro de seguridad <span id="emergencyBadge"></span></button>
-<button data-section="radio">🎙 FAST TRIP Radio</button><button id="btnSalir" class="secondary">Cerrar sesión</button>
+<button data-section="biometria">🔐 Teléfonos autorizados</button><button data-section="radio">🎙 FAST TRIP Radio</button><button id="btnSalir" class="secondary">Cerrar sesión</button>
 </nav>
 <div class="admin-content">
-<p id="adminMessage" class="message"></p><div id="section-radio" class="panel hidden"><div id="ftRadioMount"></div></div>
+<p id="adminMessage" class="message"></p><div id="section-biometria" class="panel hidden"><h3>Teléfonos autorizados de conductores</h3><p>Verifica el código en el teléfono del conductor antes de aprobar. Revoca un teléfono perdido o reemplazado.</p><button type="button" onclick="renderDriverDevices()">Actualizar</button><div id="ftBiometricDevices"></div></div><div id="section-radio" class="panel hidden"><div id="ftRadioMount"></div></div>
 <div id="section-sugerencias" class="panel hidden"><h3>Sugerencias y reclamos</h3><p class="note">Historial recibido desde las aplicaciones. Los cambios de estado requieren permisos de administrador en Supabase.</p><div id="listaSugerencias"></div></div>
 <div id="section-pruebas" class="panel hidden">
 <h3>Pruebas de Google Play</h3>
@@ -938,7 +938,18 @@ async function renderReservedQrzes(){
   }
  }catch(e){root.textContent=errorText(e);}
 }
-const renderers={radio:()=>window.ftRadioAdmin?.poll(),pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),fotospasajeros:renderPassengerGallery,conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
+
+async function ftBioAdminCall(body){await requireAdmin();const {data,error}=await client.functions.invoke('ft-driver-biometric',{body});if(error){let reason;try{reason=(await error.context?.json())?.error;}catch{}throw Error(reason||error.message);}if(data?.error)throw Error(data.error);return data;}
+async function renderDriverDevices(){
+ const root=$('ftBiometricDevices');root.textContent='Consultando teléfonos…';
+ try{const result=await ftBioAdminCall({op:'list'});root.replaceChildren();if(!result.devices?.length){root.textContent='No hay teléfonos pendientes ni autorizados.';return;}
+  for(const d of result.devices){const card=document.createElement('div');card.className='card';const label=document.createElement('p');label.textContent=d.label+' · '+(d.status==='pending'?'Pendiente de autorización':'Autorizado')+' · Código '+d.code;card.append(label);
+   if(d.status==='pending'){const b=document.createElement('button');b.textContent='Autorizar teléfono';b.onclick=async()=>{const c=prompt('Confirma personalmente el código mostrado en el teléfono del conductor. Escribe los seis dígitos que te indique:');if(c!==d.code)return alert('Código incorrecto.');b.disabled=true;try{const r=await ftBioAdminCall({op:'review',device_id:d.id,approve:true,code:c});if(!r.ok)throw Error('No fue autorizado');await renderDriverDevices();}catch(e){alert(e.message);b.disabled=false;}};card.append(b);}
+   const revoke=document.createElement('button');revoke.className='secondary';revoke.textContent=d.status==='pending'?'Rechazar solicitud':'Revocar teléfono';revoke.onclick=async()=>{if(!confirm('¿Confirmas esta acción? El teléfono dejará de estar autorizado.'))return;revoke.disabled=true;try{const r=await ftBioAdminCall({op:'review',device_id:d.id,approve:false});if(!r.ok)throw Error('No se pudo revocar');await renderDriverDevices();}catch(e){alert(e.message);revoke.disabled=false;}};card.append(revoke);root.append(card);}
+ }catch(e){root.textContent=e.message;}
+}
+
+const renderers={biometria:renderDriverDevices,radio:()=>window.ftRadioAdmin?.poll(),pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),fotospasajeros:renderPassengerGallery,conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
 async function section(name){if(!(await admin())){say('adminMessage','Acceso no autorizado.');return;}for(const s of Object.keys(renderers))hide('section-'+s);show('section-'+name);activeSection=name;for(const button of document.querySelectorAll('[data-section]')){if(button.dataset.section===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}await renderers[name]();}
 function showAvailability(available){say('driverStatus','Estado: '+(available?'Conectado':'Desconectado'));$('btnConectar').disabled=available;$('btnDesconectar').disabled=!available;}
 const adminWelcome = $('adminWelcome');
