@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
  }
  private ValueCallback<Uri[]> photoCallback;
  private PermissionRequest cameraRequest;
+ private PermissionRequest microphoneRequest;
  private GeolocationPermissions.Callback locationCallback;
  private String locationOrigin;
  private boolean trusted(Uri uri){return "https".equals(uri.getScheme())&&"ricardo45530.github.io".equals(uri.getHost())&&uri.getPath()!=null&&uri.getPath().startsWith("/fast-trip/conductor/");}
@@ -106,21 +107,33 @@ public class MainActivity extends Activity {
    @Override public void onPermissionRequest(PermissionRequest request) {
     if (web == null || web.getUrl() == null || !trusted(Uri.parse(web.getUrl()))
         || !"https://ricardo45530.github.io".equals(request.getOrigin().toString().replaceAll("/$", ""))
-        || request.getResources().length != 1
-        || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(request.getResources()[0])) {
+        || request.getResources().length != 1) {
      request.deny();
      return;
     }
+    String resource=request.getResources()[0];
+    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+     if (!foreground) { request.deny(); return; }
+     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
+      request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); return;
+     }
+     if (microphoneRequest!=null || cameraRequest!=null) { request.deny(); return; }
+     microphoneRequest=request;
+     requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},43);
+     return;
+    }
+    if (!PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) { request.deny(); return; }
     if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
      request.grant(request.getResources());
      return;
     }
-    if (cameraRequest != null) { request.deny(); return; }
+    if (cameraRequest != null || microphoneRequest != null) { request.deny(); return; }
     cameraRequest = request;
     requestPermissions(new String[]{Manifest.permission.CAMERA},42);
    }
    @Override public void onPermissionRequestCanceled(PermissionRequest request) {
     if (request == cameraRequest) cameraRequest = null;
+    if (request == microphoneRequest) microphoneRequest = null;
    }
    @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
     if(!"https://ricardo45530.github.io".equals(origin.replaceAll("/$",""))||!trusted(Uri.parse(web.getUrl()==null?"":web.getUrl()))){callback.invoke(origin,false,false);return;}
@@ -137,11 +150,17 @@ public class MainActivity extends Activity {
 
  @Override protected void onPause() {
   foreground=false;DirectUpdates.pause();
+  if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))) web.evaluateJavascript("window.ftRadioDriver?.cancelRecording?.()",null);
   super.onPause();
  }
 
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);
   if(request==44&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("if(typeof nativeGpsRequested!=='undefined')nativeGpsRequested=false;",null);
+  if (request==43 && microphoneRequest!=null) {
+   PermissionRequest pending=microphoneRequest; microphoneRequest=null;
+   if (results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED && web!=null && web.getUrl()!=null && trusted(Uri.parse(web.getUrl())) && "https://ricardo45530.github.io".equals(pending.getOrigin().toString().replaceAll("/$",""))) pending.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+   else pending.deny();
+  }
   if (request==42 && cameraRequest!=null) {
    PermissionRequest pending=cameraRequest;
    cameraRequest=null;
@@ -170,5 +189,5 @@ public class MainActivity extends Activity {
  }
 
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
- @Override protected void onDestroy(){stopService(new Intent(this,JourneyLocationService.class));if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
+ @Override protected void onDestroy(){stopService(new Intent(this,JourneyLocationService.class));if(microphoneRequest!=null){microphoneRequest.deny();microphoneRequest=null;}if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
 }
