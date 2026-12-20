@@ -39,63 +39,6 @@ public class MainActivity extends Activity {
   @android.webkit.JavascriptInterface public void stop(){runOnUiThread(()->stopService(new Intent(MainActivity.this,JourneyLocationService.class)));}
  }
 
- private boolean biometricBusy=false;
- private static final String BIO_PREFIX="ft_driver_bio_";
- private boolean bioId(String s){return s!=null&&s.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");}
- private boolean bioTrusted(){return foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()));}
- private void bioReply(String request,org.json.JSONObject result){
-  biometricBusy=false;
-  if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("window.ftBiometricResult?.("+org.json.JSONObject.quote(request)+","+result.toString()+")",null);
- }
- private void bioError(String req,String msg){org.json.JSONObject result=new org.json.JSONObject();try{result.put("error",msg);}catch(Exception ignored){}bioReply(req,result);}
- private class BiometricBridge{
-  @android.webkit.JavascriptInterface public boolean supported(){return android.os.Build.VERSION.SDK_INT>=30;}
-  @android.webkit.JavascriptInterface public boolean hasKey(String id){
-   if(!bioId(id))return false;try{java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);return ks.containsAlias(BIO_PREFIX+id);}catch(Exception ignored){return false;}
-  }
-  @android.webkit.JavascriptInterface public void authenticate(String request,String id,String nonce,boolean register){runOnUiThread(()->{
-   if(!bioId(request)||!bioId(id)||nonce==null||!nonce.matches("[A-Za-z0-9_-]{43}"))return;
-   if(biometricBusy){return;}
-   if(!bioTrusted()||android.os.Build.VERSION.SDK_INT<30){bioError(request,"Se requiere Android 11 o posterior con biometría segura.");return;}
-   biometricBusy=true;performBiometric(request,id,nonce,register);
-  });}
- }
- @android.annotation.TargetApi(30)
- private void performBiometric(String request,String id,String nonce,boolean register){
-  String alias=BIO_PREFIX+id;
-  try{
-   android.hardware.biometrics.BiometricManager manager=getSystemService(android.hardware.biometrics.BiometricManager.class);
-   if(manager==null||manager.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)!=android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS){bioError(request,"Configura una huella o rostro de seguridad alta en Android.");return;}
-   java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);
-   if(register){
-    if(ks.containsAlias(alias)){bioError(request,"Esta solicitud ya fue utilizada.");return;}
-    java.security.KeyPairGenerator generator=java.security.KeyPairGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_RSA,"AndroidKeyStore");
-    generator.initialize(new android.security.keystore.KeyGenParameterSpec.Builder(alias,android.security.keystore.KeyProperties.PURPOSE_SIGN)
-      .setKeySize(2048).setDigests(android.security.keystore.KeyProperties.DIGEST_SHA256)
-      .setSignaturePaddings(android.security.keystore.KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
-      .setUserAuthenticationRequired(true)
-      .setUserAuthenticationParameters(0,android.security.keystore.KeyProperties.AUTH_BIOMETRIC_STRONG)
-      .setInvalidatedByBiometricEnrollment(true)
-      .setAttestationChallenge(nonce.getBytes(java.nio.charset.StandardCharsets.UTF_8)).build());
-    generator.generateKeyPair();
-   }
-   java.security.PrivateKey key=(java.security.PrivateKey)ks.getKey(alias,null);if(key==null){bioError(request,"Solicita autorización para este teléfono.");return;}
-   java.security.Signature signature=java.security.Signature.getInstance("SHA256withRSA");signature.initSign(key);
-   org.json.JSONArray chain=new org.json.JSONArray();if(register)for(java.security.cert.Certificate cert:ks.getCertificateChain(alias))chain.put(android.util.Base64.encodeToString(cert.getEncoded(),android.util.Base64.NO_WRAP));
-   android.hardware.biometrics.BiometricPrompt prompt=new android.hardware.biometrics.BiometricPrompt.Builder(this)
-    .setTitle("FAST TRIP · Verificación biométrica").setSubtitle(register?"Autorizar este teléfono":"Iniciar jornada")
-    .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
-    .setNegativeButton("Cancelar",getMainExecutor(),(dialog,which)->bioError(request,"Verificación cancelada.")).build();
-   prompt.authenticate(new android.hardware.biometrics.BiometricPrompt.CryptoObject(signature),new android.os.CancellationSignal(),getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
-    @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){
-     try{java.security.Signature signed=result.getCryptoObject().getSignature();signed.update(nonce.getBytes(java.nio.charset.StandardCharsets.UTF_8));org.json.JSONObject out=new org.json.JSONObject();out.put("signature",android.util.Base64.encodeToString(signed.sign(),android.util.Base64.NO_WRAP));out.put("chain",chain);bioReply(request,out);}catch(Exception e){bioError(request,"No se pudo comprobar la biometría.");}
-    }
-    @Override public void onAuthenticationError(int error,CharSequence message){bioError(request,"Verificación no completada: "+message);}
-   });
-  }catch(android.security.keystore.KeyPermanentlyInvalidatedException e){bioError(request,"La biometría cambió. Solicita autorización de un nuevo teléfono.");}
-   catch(Exception e){bioError(request,"El dispositivo no admite esta verificación segura.");}
- }
-
  private ValueCallback<Uri[]> photoCallback;
  private PermissionRequest cameraRequest;
  private PermissionRequest microphoneRequest;
@@ -138,7 +81,6 @@ public class MainActivity extends Activity {
   LauncherIconReceiver.refresh(this);web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setGeolocationEnabled(true);web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);web.getSettings().setAllowFileAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   web.addJavascriptInterface(new LocationBridge(),"FastTripLocation");
   web.addJavascriptInterface(new Object(){@android.webkit.JavascriptInterface public String installed(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}},"FastTripAppVersion");
-  web.addJavascriptInterface(new BiometricBridge(),"FastTripBiometric");
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
     return request.isForMainFrame() && navigate(request.getUrl());
@@ -201,7 +143,7 @@ public class MainActivity extends Activity {
     if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);locationOrigin=origin;locationCallback=callback;requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},40);
    }
   });
-  setContentView(web);web.loadUrl("https://ricardo45530.github.io/fast-trip/conductor/");
+  setContentView(web);web.loadUrl("https://ricardo45530.github.io/fast-trip/conductor/?v=pin-20261220");
  }
  @Override protected void onResume() {
   super.onResume();foreground=true;
