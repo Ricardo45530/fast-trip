@@ -25,9 +25,9 @@ create table public.ft_whatsapp_login_sessions(
 alter table public.ft_whatsapp_login_sessions enable row level security;
 revoke all on public.ft_whatsapp_login_sessions from public,anon,authenticated;
 grant select,insert,update,delete on public.ft_whatsapp_login_sessions to service_role;
--- Explicitly qualify all functions and relations. No security-definer needed for service-role calls.
+-- The service role cannot read auth.users directly. Definer functions are explicitly service-role-only, with an empty search_path.
 create function public.ft_wa_login_start(p_email text,p_role text,p_id uuid,p_digest text)
-returns text language plpgsql security invoker set search_path='' as $$
+returns text language plpgsql security definer set search_path='' as $$
 declare uid uuid; phone text; digits text;
 begin
  if p_role not in ('driver','passenger') or p_id is null or p_digest !~ '^[0-9a-f]{64}$' then return null;end if;
@@ -48,7 +48,7 @@ begin
  return phone;
 end $$;
 create function public.ft_wa_login_verify(p_id uuid,p_digest text,p_role text)
-returns table(account_id uuid,email text) language plpgsql security invoker set search_path='' as $$
+returns table(account_id uuid,email text) language plpgsql security definer set search_path='' as $$
 declare row_data public.ft_whatsapp_login_challenges%rowtype;
 begin
  select * into row_data from public.ft_whatsapp_login_challenges where id=p_id and app_role=p_role for update;
@@ -65,6 +65,4 @@ revoke all on function public.ft_wa_login_start(text,text,uuid,text) from public
 revoke all on function public.ft_wa_login_verify(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.ft_wa_login_start(text,text,uuid,text) to service_role;
 grant execute on function public.ft_wa_login_verify(uuid,text,text) to service_role;
--- NOTE: Supabase service_role needs auth.users visibility for invoker functions; use a narrowly
--- privileged non-exposed helper if the hosted role cannot read it. Verify in staging.
 -- Schedule periodic deletion of expired challenges once activated; no plaintext code is persisted.
