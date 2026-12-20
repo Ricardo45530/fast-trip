@@ -75,6 +75,6 @@ window.FTRadio = function mount({root,role,getClient,eligible}) {
  addEventListener('pagehide',()=>{pageClosed=true;void close();});addEventListener('pageshow',()=>{pageClosed=false;void poll();});addEventListener('offline',()=>{void close();});addEventListener('online',()=>{void poll();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRecording(true);else void poll();});
  setInterval(poll,2500);void poll();
- return {poll,close};
+ return {poll,close,cancelRecording:()=>stopRecording(true)};
 };
 })();
