@@ -97,5 +97,16 @@ body:has(#tripPanel:not(.hidden)) #ft-season:not([hidden]){min-height:0!importan
 </script>
 <script id="ft-cinematic-script">
 (()=>{const b=document.getElementById('ft-season'),c=document.createElement('canvas');c.setAttribute('aria-hidden','true');b.prepend(c);const g=c.getContext('2d');if(!g)return;let w=0,h=0,frame=0;const reduced=matchMedia('(prefers-reduced-motion: reduce)');const dots=Array.from({length:55},(_,i)=>({x:Math.random(),y:Math.random(),r:1+Math.random()*4,p:Math.random()*6.28}));function draw(t){frame=0;if(b.hidden||document.hidden)return;const d=Math.min(devicePixelRatio||1,2),nw=b.clientWidth,nh=b.clientHeight;if(w!==nw||h!==nh){w=nw;h=nh;c.width=w*d;c.height=h*d;g.setTransform(d,0,0,d,0,0)}g.clearRect(0,0,w,h);const time=reduced.matches?2:t/1000;for(const q of dots){const x=q.x*w,y=b.dataset.season==='christmas'?((q.y+time*(.018+q.r*.007))%1)*h:q.y*h;const a=.18+.35*(1+Math.sin(time*.8+q.p))/2;const glow=g.createRadialGradient(x,y,0,x,y,q.r*5);glow.addColorStop(0,'rgba(255,222,153,'+a+')');glow.addColorStop(1,'rgba(255,195,90,0)');g.fillStyle=glow;g.fillRect(x-q.r*5,y-q.r*5,q.r*10,q.r*10)}if(b.dataset.season==='newyear'){for(let k=0;k<3;k++){const phase=(time*.23+k*.33)%1,x=w*(.13+k*.37),y=h*(.22+(k%2)*.25);for(let j=0;j<32;j++){const angle=j*Math.PI/16+k;const radius=phase*Math.min(w*.12,h*.65);const px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius+phase*phase*22;g.strokeStyle='rgba(255,215,145,'+(1-phase)*.65+')';g.beginPath();g.moveTo(px,py);g.lineTo(px-Math.cos(angle)*8,py-Math.sin(angle)*8);g.stroke()}}}if(!reduced.matches)frame=requestAnimationFrame(draw)}function start(){if(!frame&&!b.hidden&&!document.hidden)frame=requestAnimationFrame(draw)}new MutationObserver(start).observe(b,{attributes:true,attributeFilter:['hidden','data-season']});document.addEventListener('visibilitychange',start);window.addEventListener('resize',start);start()})();
-</script></body></html>
+</script><script>
+window.ftCanAutoRefresh=async()=>{
+ if(recovering||activationToken||submittingTrip||loading||trips.some(t=>ACTIVE.includes(t.status))||teenRequests.length)return false;
+ if(!['welcome','access','registrationPending','tripPanel'].includes(activeScreen))return false;
+ if(activeScreen==='tripPanel'){
+  if(!currentUser||!profile)return false;
+  const q=await client.from('trips').select('id').eq('passenger_id',currentUser.id).in('status',ACTIVE).limit(1);
+  return !q.error&&!q.data?.length&&!submittingTrip;
+ }
+ return true;
+};
+</script><script src="../assets/ft-auto-refresh.js?v=1"></script></body></html>
 
