@@ -46,7 +46,7 @@ Deno.serve(async req=>{
  try{
   const jwt=req.headers.get("authorization")?.replace(/^Bearer /i,"");if(!jwt)return res({error:"Inicia sesión"},401);
   const {data:{user},error}=await db.auth.getUser(jwt);if(error||!user)return res({error:"Sesión inválida"},401);
-  const claims=JSON.parse(Buffer.from(jwt.split(".")[1],"base64url").toString());const sid=claims.session_id;if(!uuid.test(sid||""))return res({error:"Sesión inválida"},401);
+  const claims=JSON.parse(Buffer.from(jwt.split(".")[1],"base64url").toString());const sid=claims.session_id;if(!uuid.test(sid||"")||check(await db.rpc("ft_device_session_active",{p_user:user.id,p_session:sid}))!==true)return res({error:"Sesión inválida"},401);
   const p=check(await db.from("profiles").select("role,status").eq("id",user.id).maybeSingle());if(p?.status!=="approved"||!["admin","driver"].includes(p.role))return res({error:"Acceso no autorizado"},403);
   const body=await req.text();if(body.length>260000)return res({error:"Solicitud demasiado grande"},413);const b=JSON.parse(body);
   if(p.role==="admin"){
