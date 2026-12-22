@@ -110,8 +110,8 @@ const passengerFlow=(()=>{
  function updateMuteLabel(){el('toggleVoice').textContent=preferences?.voice_muted?'Activar voz':'Silenciar voz';el('toggleVoice').setAttribute('aria-pressed',String(!!preferences?.voice_muted));}
  el('toggleVoice').onclick=async()=>{const muted=!preferences?.voice_muted;playedAudio.pause();stopWeatherSpeech();el('daroWelcomeVideo').muted=muted;try{await savePreferences({voice_muted:muted});updateMuteLabel();}catch(e){message('weatherMessage','No se pudo guardar tu preferencia. Intenta nuevamente.');}};
  async function play(source,explicit=false){if(preferences?.voice_muted&&!explicit)return;stopWeatherSpeech();playedAudio.pause();playedAudio.src=source;try{await playedAudio.play();}catch{message('weatherMessage','Pulsa «Escuchar» para permitir el audio en este dispositivo.');}}
- function notice(text,audioFile){latestNotice={text,audioFile};message('tripNoticeText',text);el('tripNotice').classList.remove('hidden');if(audioFile)void play('./media/'+audioFile);}
- el('replayNotice').onclick=()=>{if(latestNotice?.audioFile)void play('./media/'+latestNotice.audioFile,true);};
+ function notice(text,audioFile,eventKey){latestNotice={text,audioFile,eventKey};message('tripNoticeText',text);el('tripNotice').classList.remove('hidden');if(eventKey&&window.FastTripPassenger?.announce){window.FastTripPassenger.announce(eventKey,text);return;}if(eventKey){window.FTTripVoice?.announce(eventKey,text,audioFile?'./media/'+audioFile:null);return;}if(audioFile)void play('./media/'+audioFile);}
+ el('replayNotice').onclick=()=>{if(latestNotice)window.FTTripVoice?.replay(latestNotice.text,latestNotice.audioFile?'./media/'+latestNotice.audioFile:null);};
  function stopWeatherSpeech(){
   if(weatherSpeech){weatherSpeech=null;window.speechSynthesis.cancel();}
  }
@@ -225,13 +225,15 @@ const passengerFlow=(()=>{
   if(!currentUser)return;
   const key='fasttrip.events.'+currentUser.id,seen=storage.get(key,{}),now=Date.now();
   for(const trip of list){
-   if(trip.status==='cancelled'&&trip.driver_cancellation_reason&&!seen[trip.id+':driver-cancelled']){notice('Viaje cancelado. '+trip.driver_cancellation_reason+' Corrige la información antes de solicitar otro viaje.');seen[trip.id+':driver-cancelled']=true;}
-   if(trip.status==='accepted'&&!seen[trip.id+':accepted']){notice('Tu conductor ha sido asignado. Revisa su nombre, la placa y tu PIN de abordaje.','daro-asignado.mp3');seen[trip.id+':accepted']=true;}
-   if(trip.arrived_at&&trip.status==='accepted'&&!seen[trip.id+':arrived']){notice('Tu conductor ha llegado. Verifica la unidad, usa el cinturón y entrega tu PIN para iniciar.','daro-llegada.mp3');seen[trip.id+':arrived']=true;}
-   if(trip.status==='in_progress'&&!seen[trip.id+':started']){notice('Tu viaje ha comenzado. Mantén el cinturón abrochado y disfruta del camino.','daro-inicio.mp3');seen[trip.id+':started']=true;}
+   if(trip.status==='cancelled'&&trip.driver_cancellation_reason&&!seen[trip.id+':driver-cancelled']){notice('Viaje cancelado. '+trip.driver_cancellation_reason+' Corrige la información antes de solicitar otro viaje.',null,trip.id+':cancelled');seen[trip.id+':driver-cancelled']=true;}
+   if(['cancelled','rejected','no_driver'].includes(trip.status)&&now-Date.parse(trip.updated_at)<120000&&!seen[trip.id+':cancelled']&&!trip.driver_cancellation_reason){notice('Tu solicitud ha cambiado de estado. Consulta FAST TRIP.',null,trip.id+':cancelled');seen[trip.id+':cancelled']=true;}
+   if(trip.status==='accepted'&&!seen[trip.id+':accepted']){notice('Tu viaje ha sido aceptado. Tu conductor FAST TRIP va en camino. Revisa la placa y tu PIN de abordaje.','daro-asignado.mp3',trip.id+':accepted');seen[trip.id+':accepted']=true;}
+   if(trip.arrived_at&&trip.status==='accepted'&&!seen[trip.id+':arrived']){notice('Tu unidad FAST TRIP ha llegado. Verifica la unidad, usa el cinturón y entrega tu PIN para iniciar.','daro-llegada.mp3',trip.id+':arrived');seen[trip.id+':arrived']=true;}
+   if(trip.status==='accepted'&&trip.arrived_at&&now-Date.parse(trip.arrived_at)>=240000&&now-Date.parse(trip.arrived_at)<300000&&!seen[trip.id+':wait-minute']){notice('Queda un minuto de los cinco minutos de espera gratuita. Después se aplicará la tarifa de espera.',null,trip.id+':wait-minute');seen[trip.id+':wait-minute']=true;}
+   if(trip.status==='in_progress'&&!seen[trip.id+':started']){notice('Tu viaje ha comenzado. Mantén el cinturón abrochado y disfruta del camino.','daro-inicio.mp3',trip.id+':started');seen[trip.id+':started']=true;}
    const eta=Date.parse(trip.estimated_arrival_at);
-   if(trip.status==='in_progress'&&now-Date.parse(trip.eta_updated_at)<90000&&Number.isFinite(eta)&&eta-now<=120000&&eta-now>=-120000&&!seen[trip.id+':belongings']){notice('Estamos cerca de tu destino. Revisa que lleves tu teléfono, documentos, equipaje y todas tus pertenencias.','daro-pertenencias.mp3');seen[trip.id+':belongings']=true;}
-   if(trip.status==='completed'&&Date.parse(trip.completed_at)>=sessionStarted&&!seen[trip.id+':completed']){notice('Tu viaje ha finalizado. Antes de bajar, revisa todas tus pertenencias. Gracias por viajar con FAST TRIP.','daro-final.mp3');seen[trip.id+':completed']=true;}
+   if(trip.status==='in_progress'&&now-Date.parse(trip.eta_updated_at)<90000&&Number.isFinite(eta)&&eta-now<=120000&&eta-now>=-120000&&!seen[trip.id+':belongings']){notice('Estamos cerca de tu destino. Revisa que lleves tu teléfono, documentos, equipaje y todas tus pertenencias.','daro-pertenencias.mp3',trip.id+':belongings');seen[trip.id+':belongings']=true;}
+   if(trip.status==='completed'&&Date.parse(trip.completed_at)>=sessionStarted&&!seen[trip.id+':completed']){notice('Tu viaje ha finalizado. Revisa tus pertenencias. Gracias por viajar con FAST TRIP. Déjanos tu calificación.','daro-final.mp3',trip.id+':completed');seen[trip.id+':completed']=true;}
   }
   const keys=Object.keys(seen);if(keys.length>300)for(const k of keys.slice(0,keys.length-300))delete seen[k];storage.set(key,seen);
   if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;

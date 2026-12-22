@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
  private boolean foreground=false;
  private boolean notificationAsked=false;
  private class LocationBridge {
+  @android.webkit.JavascriptInterface public void announce(String key,String text){runOnUiThread(()->{if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))ec.fasttrip.background.TripAudio.announce(MainActivity.this,key,text);});}
   @android.webkit.JavascriptInterface public void start(String token,String key){runOnUiThread(()->{
    boolean ok=false;
    if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384&&key!=null&&key.length()<4096){
@@ -87,7 +88,7 @@ public class MainActivity extends Activity {
 
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
-  LauncherIconReceiver.refresh(this);web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setGeolocationEnabled(true);web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);web.getSettings().setAllowFileAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+  LauncherIconReceiver.refresh(this);web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setMediaPlaybackRequiresUserGesture(false);web.getSettings().setDomStorageEnabled(true);web.getSettings().setGeolocationEnabled(true);web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);web.getSettings().setAllowFileAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   web.addJavascriptInterface(new LocationBridge(),"FastTripLocation");
   web.addJavascriptInterface(new Object(){@android.webkit.JavascriptInterface public String installed(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}},"FastTripAppVersion");
   web.setWebViewClient(new WebViewClient(){

@@ -38,7 +38,7 @@ public final class TripMonitor {
   return true;
  }
  public void refresh(String token){if(Objects.equals(uid,subject(token)))this.token=token;}
- public synchronized void start(){if(!started&&!closed){started=true;worker.scheduleWithFixedDelay(this::poll,0,12,TimeUnit.SECONDS);}}
+ public synchronized void start(){if(!started&&!closed){started=true;worker.scheduleWithFixedDelay(this::poll,0,5,TimeUnit.SECONDS);}}
  public synchronized void stop(){closed=true;token=null;key=null;worker.shutdownNow();}
  private static boolean validId(String id){return id!=null&&id.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");}
  private static String subject(String jwt){
@@ -58,13 +58,31 @@ public final class TripMonitor {
   if(Build.VERSION.SDK_INT<26)b.setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH);
   nm.notify(id,b.build());
  }
+ private static final String WAIT="Queda un minuto de los cinco minutos de espera gratuita. Después se aplicará la tarifa de espera.";
+ private boolean lastFreeMinute(JSONObject r){
+  try{String arrival=r.optString("arrived_at","");if(arrival.isEmpty()||r.isNull("arrived_at"))return false;
+   long age=System.currentTimeMillis()-java.time.OffsetDateTime.parse(arrival.replace(" ","T")).toInstant().toEpochMilli();return age>=240000&&age<300000;
+  }catch(Exception e){return false;}
+ }
+ private void say(JSONObject r,String event,String text){TripAudio.announce(context,r.optString("id")+":"+event,text);}
+ private String route(JSONObject r){String origin=r.optString("origin_text",""),destination=r.optString("destination_text","");return " Recogida: "+origin+". Destino: "+destination+".";}
+ private String passengerName(String trip,String access,String api){
+  HttpURLConnection c=null;
+  try{c=(HttpURLConnection)new URL(BASE+"rpc/ft_driver_passenger_name").openConnection();c.setRequestMethod("POST");c.setDoOutput(true);c.setConnectTimeout(5000);c.setReadTimeout(5000);
+   c.setRequestProperty("apikey",api);c.setRequestProperty("Authorization","Bearer "+access);c.setRequestProperty("Content-Type","application/json");
+   try(OutputStream out=c.getOutputStream()){out.write(new JSONObject().put("p_trip_id",trip).toString().getBytes(StandardCharsets.UTF_8));}
+   if(c.getResponseCode()!=200)return "";
+   try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){Object value=new JSONTokener(reader.readLine()).nextValue();return value instanceof String?(String)value:"";}
+  }catch(Exception ex){return "";}finally{if(c!=null)c.disconnect();}
+ }
  private void poll(){
   if(closed||token==null)return;
   String own=uid,t=tripId,access=token,api=key;
   HttpURLConnection c=null;
   try{
-   String filter=driver?"or=(and(status.eq.pending,driver_id.is.null),and(driver_id.eq."+own+",status.in.(accepted,in_progress)))":"id=eq."+t+"&passenger_id=eq."+own;
-   c=(HttpURLConnection)new URL(BASE+"trips?select=id,status,arrived_at&"+filter+"&limit=50").openConnection();
+   String recent=java.time.Instant.ofEpochMilli(System.currentTimeMillis()-120000).toString();
+   String filter=driver?"or=(and(status.eq.pending,driver_id.is.null),and(driver_id.eq."+own+",status.in.(accepted,in_progress)),and(driver_id.eq."+own+",status.in.(cancelled,completed),updated_at.gte."+recent+"))":"id=eq."+t+"&passenger_id=eq."+own;
+   c=(HttpURLConnection)new URL(BASE+"trips?select=id,status,arrived_at,origin_text,destination_text&"+filter+"&limit=50").openConnection();
    c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestProperty("apikey",api);c.setRequestProperty("Authorization","Bearer "+access);
    int code=c.getResponseCode();
    if(code==401||code==403){if(Objects.equals(access,token)){notifyUpdate("Vuelve a FAST TRIP para renovar tu sesión.",905);finished.run();}return;}
@@ -84,11 +102,25 @@ public final class TripMonitor {
      else if("completed".equals(status))msg="Tu viaje ha finalizado.";
      else if("cancelled".equals(status)||"rejected".equals(status)||"no_driver".equals(status))msg="Tu solicitud cambió de estado. Abre Pasajeros.";
      if(msg!=null)notifyUpdate(msg,1000+(id.hashCode()&0x3fff));
+     if(driver){
+      if("pending".equals(status))say(r,"offer","FAST TRIP. Nueva solicitud de viaje."+route(r));
+      if("accepted".equals(status)){String name=passengerName(id,access,api);if(!name.isEmpty())say(r,"assigned","Viaje aceptado. Pasajero: "+name+"."+route(r));}
+      if("accepted".equals(status)&&!r.isNull("arrived_at"))say(r,"arrived","Llegada registrada. Comienzan los cinco minutos de espera gratuita.");
+      if("in_progress".equals(status))say(r,"started","Viaje iniciado. Continúa hacia el destino confirmado.");
+      if("completed".equals(status))say(r,"completed","Viaje finalizado. Gracias por conducir con FAST TRIP.");
+      if("cancelled".equals(status))say(r,"cancelled","Se ha cancelado el viaje. Consulta FAST TRIP.");
+     }else{
+      if("accepted".equals(status)){say(r,"accepted","Tu viaje ha sido aceptado. Tu conductor FAST TRIP va en camino.");if(!r.isNull("arrived_at"))say(r,"arrived","Tu unidad FAST TRIP ha llegado. Verifica la placa y el PIN de abordaje.");}
+      else if("in_progress".equals(status))say(r,"started","Tu viaje ha comenzado. Mantén tu cinturón abrochado.");
+      else if("completed".equals(status))say(r,"completed","Tu viaje ha finalizado. Gracias por viajar con FAST TRIP. Déjanos tu calificación.");
+      else if("cancelled".equals(status)||"rejected".equals(status)||"no_driver".equals(status))say(r,"cancelled","Tu solicitud ha cambiado de estado. Consulta FAST TRIP.");
+     }
     }
+    if("accepted".equals(status)&&lastFreeMinute(r))say(r,"wait-minute",WAIT);
     if(!driver&&!Arrays.asList("pending","offered","accepted","in_progress").contains(status))terminal=true;
    }
    seen.keySet().retainAll(current);
-   if(!driver&&(terminal||rows.length()==0))finished.run();
+   if(!driver&&(terminal||rows.length()==0)){if(terminal)new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(finished,12000);else finished.run();}
   }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
  }
 }

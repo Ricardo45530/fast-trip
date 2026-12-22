@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
   });}catch(java.util.concurrent.RejectedExecutionException ignored){deliverGeocode(id,new org.json.JSONArray());}
  }
  private class TripBridge {
+  @android.webkit.JavascriptInterface public void announce(String key,String text){runOnUiThread(()->{if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))ec.fasttrip.background.TripAudio.announce(MainActivity.this,key,text);});}
   @android.webkit.JavascriptInterface public void searchGeocode(String id,String query){if(query==null||query.trim().length()<3||query.length()>250)return;runOnUiThread(()->geocode(id,query.trim(),null,null));}
   @android.webkit.JavascriptInterface public void reverseGeocode(String id,double lat,double lng){if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return;runOnUiThread(()->geocode(id,null,lat,lng));}
 
@@ -75,7 +76,7 @@ public class MainActivity extends Activity {
   LauncherIconReceiver.refresh(this);
   getWindow().setStatusBarColor(0xff090b0d);getWindow().setNavigationBarColor(0xff090b0d);
   web=new WebView(this);web.addJavascriptInterface(new TripBridge(),"FastTripPassenger");WebSettings settings=web.getSettings();
-  settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setGeolocationEnabled(true);
+  settings.setJavaScriptEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setDomStorageEnabled(true);settings.setGeolocationEnabled(true);
   settings.setAllowFileAccess(false);settings.setAllowContentAccess(true);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return navigate(request.getUrl());}
