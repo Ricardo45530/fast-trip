@@ -73,6 +73,31 @@ async function searchDestination(query:string){
  }
  return results;
 }
+async function reversePickup(lat:number,lng:number){
+ // Reutiliza el mismo límite global y proveedor de búsqueda ya configurado.
+ const slot=await db.rpc('claim_map_request',{p_service:'destination_search'});
+ if(slot.error||slot.data!==true)throw new Error('Búsqueda ocupada');
+ const url=new URL(Deno.env.get('PHOTON_SEARCH_URL')||'https://photon.komoot.io/api/');
+ url.pathname=url.pathname.replace(/\/api\/?$/,'/reverse');
+ if(!url.pathname.endsWith('/reverse'))throw new Error('Servicio de dirección no configurado');
+ url.search=new URLSearchParams({lat:String(lat),lon:String(lng),limit:'5',lang:'es'}).toString();
+ const response=await fetch(url,{headers:{'User-Agent':'FASTTRIP/1.0 https://fasttripecuador.com'},signal:AbortSignal.timeout(8000)});
+ if(!response.ok)throw new Error('Dirección no disponible');
+ const data=await response.json() as {features?:PhotonFeature[]};
+ for(const feature of data.features||[]){
+  const [x,y]=feature.geometry?.coordinates||[];
+  const p=feature.properties;
+  if(!Number.isFinite(x)||!Number.isFinite(y)||p?.countrycode?.toUpperCase()!=='EC')continue;
+  const meters=Math.hypot((y-lat)*111320,(x-lng)*111320*Math.cos(lat*Math.PI/180));
+  if(meters>150)continue;
+  const street=[p.street,p.housenumber].filter(Boolean).join(' ');
+  const name=street||p.name;
+  if(!name)continue;
+  const label=[...new Set([name,p.district,p.city,p.state].filter(Boolean))].join(', ');
+  if(label)return {label:label.slice(0,250)};
+ }
+ return null;
+}
 Deno.serve(async req=>{
  const origin=req.headers.get('origin'),headers:Record<string,string>={'content-type':'application/json','vary':'Origin','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
  if(origin&&origins.has(origin))headers['Access-Control-Allow-Origin']=origin;
@@ -85,6 +110,13 @@ Deno.serve(async req=>{
  const profile=await db.from('profiles').select('role,status').eq('id',user.data.user.id).maybeSingle();if(profile.data?.status!=='approved')return reply(403,{message:'Cuenta no aprobada'});
  try{
   const body=await req.json();
+  if(body.action==='reverse_pickup'){
+   if(profile.data.role!=='passenger')return reply(403,{message:'Acceso de pasajero requerido'});
+   const {lat,lng}=body;
+   if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||lat< -5.1||lat>1.7||lng< -92.1||lng> -75)return reply(400,{message:'Ubicación fuera del área de servicio'});
+   const address=await reversePickup(lat,lng);
+   return reply(200,{provider:'osm',label:address?.label||null});
+  }
   if(body.action==='search_destination'){
    if(profile.data.role!=='passenger')return reply(403,{message:'Acceso de pasajero requerido'});
    const query=typeof body.query==='string'?body.query.trim():'';

@@ -334,7 +334,24 @@ const passengerFlow=(()=>{
    try{if(point)bridge.reverseGeocode(id,point.lat,point.lng);else bridge.searchGeocode(id,query);}catch{clearTimeout(timer);nativeGeoPending.delete(id);resolve([]);}
   });
  }
- async function resolveGPSAddress(point){const results=await nativeGeocode('',point);return results[0]?.label||'';}
+ async function resolveGPSAddress(point){
+  const native=nativeGeocode('',point).then(results=>typeof results[0]?.label==='string'?results[0].label.trim():'').catch(()=>'');
+  const server=(async()=>{
+   try{
+    const {data,error}=await client.functions.invoke('passenger-routing',{body:{action:'reverse_pickup',lat:point.lat,lng:point.lng}});
+    return !error&&typeof data?.label==='string'?data.label.trim():'';
+   }catch{return '';}
+  })();
+  // La primera dirección válida gana; un servicio vacío no cancela al otro.
+  return new Promise(resolve=>{
+   let remaining=2,settled=false;
+   const timer=setTimeout(()=>{settled=true;resolve('');},10000);
+   for(const task of [native,server])task.then(label=>{
+    if(settled)return;
+    if(label||--remaining===0){settled=true;clearTimeout(timer);resolve(label.slice(0,250));}
+   },()=>{if(!settled&&--remaining===0){settled=true;clearTimeout(timer);resolve('');}});
+  });
+ }
  async function searchPlaces(text, field){
   const native=await nativeGeocode(text);
   if(native.length)return {provider:'android',results:native.filter(place=>tripMaps.coordinates(place.lat,place.lng)&&typeof place.label==='string')};

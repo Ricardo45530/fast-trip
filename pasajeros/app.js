@@ -158,7 +158,7 @@ $('actionText').addEventListener('input',()=>{if(action?.type==='cancel'&&$('act
 let locationRequest=0;
 $('locateBtn').onclick=()=>{
  if(!navigator.geolocation){message('locationStatus','Este dispositivo no permite compartir ubicación. Escribe la dirección.');return;}
- const request=++locationRequest,uid=currentUser?.id,btn=$('locateBtn');
+ const request=++locationRequest,uid=currentUser?.id,btn=$('locateBtn'),originField=$('origin'),previous=originField.value;
  pickup=null;passengerFlow.clearPickupSearch();
  btn.disabled=true;btn.textContent='Obteniendo ubicación…';message('locationStatus','Buscando tu posición GPS. Permite el acceso a la ubicación si Android lo solicita.');
  const finish=()=>{if(request===locationRequest){btn.disabled=false;btn.textContent='⌖ Usar mi ubicación actual';}};
@@ -170,11 +170,25 @@ $('locateBtn').onclick=()=>{
   passengerFlow.clearPickupSearch();
   passengerFlow.showPickupGPS(pickup);
   const accuracy=pickup.accuracy===null?'':' Precisión aproximada: '+pickup.accuracy+' m.';
-  message('locationStatus','GPS conectado · punto de recogida adjunto.'+accuracy+(pickup.accuracy>150?' La señal es poco precisa; verifica el punto en el mapa.':'')+' Confirma la dirección o añade una referencia.');
+  const status='GPS conectado · punto de recogida adjunto.'+accuracy+(pickup.accuracy>150?' La señal es poco precisa; verifica el punto en el mapa.':'');
+  const fallback='Punto GPS ('+coords.lat.toFixed(5)+', '+coords.lng.toFixed(5)+')';
+  const unchanged=originField.value===previous;
+  // No se pierde una referencia escrita por el pasajero mientras se obtiene el GPS.
+  if(unchanged&&!previous.trim())originField.value=fallback;
+  const initial=originField.value;
+  pickup.gpsFallback=fallback;
+  pickup.addressPending=true;
+  message('locationStatus',status+' Buscando la dirección de recogida…');
   finish();
-  if(!$('origin').value.trim()){
-   const address=await passengerFlow.resolveGPSAddress(coords);
-   if(request===locationRequest&&currentUser?.id===uid&&pickup?.lat===coords.lat&&pickup?.lng===coords.lng&&address&&!$('origin').value.trim())$('origin').value=address;
+  const address=await passengerFlow.resolveGPSAddress(coords);
+  if(request!==locationRequest||currentUser?.id!==uid||pickup?.lat!==coords.lat||pickup?.lng!==coords.lng)return;
+  pickup.addressPending=false;
+  if(address){
+   pickup.label=address;
+   if(unchanged&&originField.value===initial)originField.value=address;
+   message('locationStatus',status+' Dirección aproximada encontrada. Confirma la calle y añade número o referencia si es necesario.');
+  }else{
+   message('locationStatus',status+' No se encontró la dirección de la calle. Añade una referencia al punto GPS antes de solicitar.');
   }
  };
  const failure=e=>{
@@ -200,6 +214,8 @@ $('tripForm').onsubmit=async e=>{
  if((pet==='yes'||cargo==='yes')&&itemsDetail.length<3){message('tripMessage','Describe la mascota o carga que llevarás.');$('tripItemsDetail').focus();return;}
  if($('service').value==='Encomiendas'&&cargo!=='yes'){message('tripMessage','Indica la encomienda o carga que llevarás.');return;}
  if(destinationReference.length<3){message('tripMessage','Indica una referencia exacta de llegada.');$('destinationReference').focus();return;}
+ if(pickup?.addressPending){message('tripMessage','Espera un momento mientras buscamos la dirección de recogida.');return;}
+ if(pickup?.gpsFallback&&origin===pickup.gpsFallback&&!pickup.label){message('tripMessage','Añade una referencia de recogida al punto GPS antes de solicitar.');$('origin').focus();return;}
  if(!origin||!destination||origin.toLowerCase()===destination.toLowerCase()){message('tripMessage','Indica origen y destino diferentes.');return;}
  const active=await client.from('trips').select('id').eq('passenger_id',uid).in('status',ACTIVE).limit(1);
  if(active.error)throw active.error;if(active.data?.length){message('tripMessage','Ya tienes un viaje activo. Consulta Mis viajes.');await loadTrips();tab('history');return;}
