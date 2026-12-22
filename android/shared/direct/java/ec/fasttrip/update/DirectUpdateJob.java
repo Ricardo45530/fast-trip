@@ -62,7 +62,7 @@ public final class DirectUpdateJob extends JobService {
 
     private void checkForUpdate(String mode) throws IOException, JSONException, PackageManager.NameNotFoundException {
         boolean explicit="install".equals(mode), checkOnly="check".equals(mode);
-        if (!explicit&&!checkOnly&&(DirectUpdates.appVisible||DirectUpdates.driverJourneyActive(this))) return;
+        if (!explicit&&!checkOnly&&(DirectUpdates.appVisible||DirectUpdates.journeyActive(this))) return;
         PackageManager packages = getPackageManager();
         PackageInfo installed = packages.getPackageInfo(getPackageName(), 0);
         ReleaseChannel channel = ReleaseChannel.forPackage(getPackageName());
@@ -87,7 +87,7 @@ public final class DirectUpdateJob extends JobService {
                     || !sameSigners(current, archive)) {
                 throw new IOException("El APK no coincide con la versión o la firma instalada");
             }
-            if ((explicit||!DirectUpdates.appVisible) && !DirectUpdates.driverJourneyActive(this) && !Thread.currentThread().isInterrupted()) install(file, version,explicit);
+            if ((explicit||!DirectUpdates.appVisible) && !DirectUpdates.journeyActive(this) && !Thread.currentThread().isInterrupted()) install(file, version,explicit);
         } finally {
             file.delete();
         }
@@ -188,7 +188,7 @@ public final class DirectUpdateJob extends JobService {
                 copy(input, output, MAX_APK_BYTES);
                 session.fsync(output);
             }
-            if ((!explicit&&DirectUpdates.appVisible)||DirectUpdates.driverJourneyActive(this)||Thread.currentThread().isInterrupted()) return;
+            if ((!explicit&&DirectUpdates.appVisible)||DirectUpdates.journeyActive(this)||Thread.currentThread().isInterrupted()) return;
             Intent result = new Intent(this, UpdateResultReceiver.class).putExtra(EXTRA_VERSION, version).putExtra("explicit",explicit);
             PendingIntent callback = PendingIntent.getBroadcast(this, id, result,
                     PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));

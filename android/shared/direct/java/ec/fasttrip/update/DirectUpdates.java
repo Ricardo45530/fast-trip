@@ -11,6 +11,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PersistableBundle;
 import java.lang.ref.WeakReference;
 import android.provider.Settings;
@@ -24,6 +26,17 @@ public final class DirectUpdates {
     private static WeakReference<Activity> visibleActivity = new WeakReference<>(null);
     static volatile boolean appVisible;
     private static boolean dialogVisible;
+    private static final Handler handler = new Handler(Looper.getMainLooper());
+    private static final long FOREGROUND_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final Runnable foregroundCheck = new Runnable() {
+        @Override public void run() {
+            Activity a = visibleActivity.get();
+            if (!appVisible || a == null || a.isFinishing()) return;
+            requestCheck(a);
+            showAvailable(a);
+            handler.postDelayed(this, FOREGROUND_MS);
+        }
+    };
 
     private DirectUpdates() {}
 
@@ -34,26 +47,24 @@ public final class DirectUpdates {
     public static void resume(Activity activity) {
         appVisible = true;
         visibleActivity = new WeakReference<>(activity);
-        if (dialogVisible) return;
+        handler.removeCallbacks(foregroundCheck);
+        handler.postDelayed(foregroundCheck, FOREGROUND_MS);
         SharedPreferences prefs = preferences(activity);
         JobScheduler scheduler = activity.getSystemService(JobScheduler.class);
-        if (scheduler.getPendingJob(UPDATE_JOB) == null || !prefs.getBoolean("schedule_v2", false)) {
-            prefs.edit().putBoolean("schedule_v2", true).apply();
+        if (scheduler.getPendingJob(UPDATE_JOB) == null || !prefs.getBoolean("schedule_v3", false)) {
+            prefs.edit().putBoolean("schedule_v3", true).apply();
             scheduler.schedule(new JobInfo.Builder(UPDATE_JOB, new ComponentName(activity, DirectUpdateJob.class))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .setRequiresDeviceIdle(true)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
-                    .setPeriodic(TimeUnit.HOURS.toMillis(4))
+                    .setPeriodic(TimeUnit.MINUTES.toMillis(15))
                     .build());
         }
 
-        if (System.currentTimeMillis()-prefs.getLong("last_check_requested",0)>TimeUnit.MINUTES.toMillis(20)) {
-            prefs.edit().putLong("last_check_requested",System.currentTimeMillis()).apply();
-            schedule(activity,CHECK_JOB,"check");
-        }
+        requestCheck(activity);
+        if (dialogVisible || journeyActive(activity)) return;
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()
-                && !prefs.getBoolean("permission_explained", false)) {
-            prefs.edit().putBoolean("permission_explained", true).apply();
+                && System.currentTimeMillis()-prefs.getLong("permission_notice_at",0)>TimeUnit.DAYS.toMillis(1)) {
+            prefs.edit().putLong("permission_notice_at", System.currentTimeMillis()).apply();
             show(activity, new AlertDialog.Builder(activity)
                     .setTitle("Actualizaciones automáticas de FAST TRIP")
                     .setMessage("Autoriza a FAST TRIP a instalar sus actualizaciones firmadas. Android puede pedirte confirmar una actualización.")
@@ -67,11 +78,20 @@ public final class DirectUpdates {
         showAvailable(activity);
     }
 
+    private static void requestCheck(Activity a) {
+        SharedPreferences prefs = preferences(a);
+        long now = System.currentTimeMillis();
+        if (now - prefs.getLong("last_check_requested_v3", 0) >= FOREGROUND_MS) {
+            prefs.edit().putLong("last_check_requested_v3", now).apply();
+            schedule(a, CHECK_JOB, "check");
+        }
+    }
+
     private static void showAvailable(Activity activity) {
-        if(dialogVisible||activity.isFinishing()||!appVisible||driverJourneyActive(activity))return;
+        if(dialogVisible||activity.isFinishing()||!appVisible||journeyActive(activity))return;
         SharedPreferences prefs=preferences(activity);
         String version = prefs.getString("confirmation_version", "");
-        if (version.equals(prefs.getString("notice_version", ""))) return;
+        if (version.equals(prefs.getString("notice_version", "")) && System.currentTimeMillis() < prefs.getLong("notice_until", 0)) return;
         try {
             String current = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
             if (ReleaseChannel.number(version) <= ReleaseChannel.number(current)) return;
@@ -82,7 +102,7 @@ public final class DirectUpdates {
             show(activity, new AlertDialog.Builder(activity)
                     .setTitle("Actualización de FAST TRIP disponible")
                     .setMessage("La versión "+version+" está disponible. FAST TRIP descargará e instalará el archivo firmado; Android puede solicitar confirmación. Actualiza cuando no estés atendiendo un viaje.")
-                    .setNegativeButton("Después", (dialog, button) -> prefs.edit().putString("notice_version", version).apply())
+                    .setNegativeButton("Después", (dialog, button) -> prefs.edit().putString("notice_version", version).putLong("notice_until", System.currentTimeMillis()+TimeUnit.MINUTES.toMillis(15)).apply())
                     .setPositiveButton("Actualizar", (dialog, button) -> { if(!activity.getPackageManager().canRequestPackageInstalls()) { activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.fromParts("package",activity.getPackageName(),null))); } else { schedule(activity,INSTALL_JOB,"install"); } }));
         } catch (PackageManager.NameNotFoundException | MalformedURLException ignored) {
             // The running package and a version from the official feed should always be present.
@@ -91,9 +111,12 @@ public final class DirectUpdates {
 
     static void updateAvailable() { Activity a=visibleActivity.get(); if(a!=null&&appVisible&&!a.isFinishing())a.runOnUiThread(()->showAvailable(a)); }
     static boolean launchInstaller(Intent intent) { Activity a=visibleActivity.get(); if(a==null||!appVisible||a.isFinishing()||intent==null)return false; a.runOnUiThread(()->{try{a.startActivity(intent);}catch(Exception ignored){}});return true; }
-    static boolean driverJourneyActive(Context context) {
-        if(!"com.fasttrip.conductor".equals(context.getPackageName())) return false;
-        try { return Boolean.TRUE.equals(Class.forName("ec.fasttrip.conductor.JourneyLocationService").getMethod("running").invoke(null)); } catch(Exception e) { return true; }
+    static boolean journeyActive(Context context) {
+        String service;
+        if ("com.fasttrip.conductor".equals(context.getPackageName())) service = "ec.fasttrip.conductor.JourneyLocationService";
+        else if ("com.fasttrip.pasajeros".equals(context.getPackageName())) service = "ec.fasttrip.pasajeros.PassengerTripService";
+        else return true;
+        try { return Boolean.TRUE.equals(Class.forName(service).getMethod("running").invoke(null)); } catch(Exception e) { return true; }
     }
     private static void schedule(Context c,int id,String mode) {
         PersistableBundle extra=new PersistableBundle();extra.putString("mode",mode);
@@ -109,5 +132,6 @@ public final class DirectUpdates {
 
     public static void pause() {
         appVisible = false;
+        handler.removeCallbacks(foregroundCheck);
     }
 }
