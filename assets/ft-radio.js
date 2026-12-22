@@ -1,10 +1,10 @@
-/* FAST TRIP Radio: pulsar para hablar; bursts privados, no grabación continua. */
+/* FAST TRIP Radio: tocar para hablar; mensajes breves privados, no grabación continua. */
 (() => {
 'use strict';
 window.FTRadio = function mount({root,role,getClient,eligible}) {
  if(!root) return;
  const el=(tag,txt)=>{const node=document.createElement(tag);if(txt)node.textContent=txt;return node;};
- root.innerHTML='<h3>🎙 FAST TRIP Radio</h3><p data-radio-status role="status">Radio desconectada</p><div data-radio-target></div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-radio-urgent style="width:20px;margin:0"> Comunicación prioritaria</label><button type="button" data-radio-mic style="touch-action:none;user-select:none;min-height:64px;background:#e6be5d;color:#111;font-weight:bold" disabled>🎙 Mantén pulsado para hablar</button><button type="button" class="secondary" data-radio-sound>Activar sonido de radio</button><p data-radio-incoming aria-live="polite"></p><audio data-radio-audio controls hidden preload="none" style="width:100%"></audio><p class="note">Suelta para enviar. Máximo 8 segundos. Usa la radio únicamente con el vehículo detenido o manos libres compatibles. No sustituye el botón de emergencia.</p>';
+ root.innerHTML='<h3>🎙 FAST TRIP Radio</h3><p data-radio-status role="status">Radio desconectada</p><div data-radio-target></div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-radio-urgent style="width:20px;margin:0"> Comunicación prioritaria</label><button type="button" data-radio-mic style="touch-action:manipulation;user-select:none;min-height:64px;background:#e6be5d;color:#111;font-weight:bold" disabled>🎙 Toca para hablar</button><button type="button" class="secondary" data-radio-sound>Activar sonido de radio</button><p data-radio-incoming aria-live="polite"></p><audio data-radio-audio controls hidden preload="none" style="width:100%"></audio><p class="note">Toca para hablar y vuelve a tocar para enviar. Envío automático a los 8 segundos. Usa la radio únicamente con el vehículo detenido o manos libres compatibles. No sustituye el botón de emergencia.</p>';
  const q=s=>root.querySelector('[data-radio-'+s+']'), status=q('status'), mic=q('mic'), audio=q('audio'), urgent=q('urgent'), sound=q('sound'), incoming=q('incoming');
  const target=el('select');target.setAttribute('aria-label','Destinatario de radio');root.querySelector('[data-radio-target]').append(target);
  if(role==='driver'){target.hidden=true;root.querySelector('[data-radio-target]').append(el('p','Canal: Administración'));}
@@ -28,7 +28,7 @@ window.FTRadio = function mount({root,role,getClient,eligible}) {
    input=await openMicrophone();
    if(run!==permissionRun||!can())return;
    if(!input.getAudioTracks().some(track=>track.readyState==='live'))throw new Error('No audio track');
-   micVerified=true;microphoneIssue='';setStatus('Micrófono habilitado. Mantén pulsado para hablar.');
+   micVerified=true;microphoneIssue='';setStatus('Micrófono habilitado. Toca para hablar.');
   }catch(err){
    if(run===permissionRun&&can()){micVerified=false;microphoneIssue=microphoneError(err);setStatus(microphoneIssue);}
   }finally{
@@ -43,7 +43,7 @@ window.FTRadio = function mount({root,role,getClient,eligible}) {
   if(cancel){generation++;sending=false;}
   if(recorder&&recorder.state!=='inactive'){if(!cancel)sending=true;try{recorder.stop();}catch{sending=false;}}
   releaseStream(); recorder=null;refreshButton();
-  if(active)mic.textContent='🎙 Mantén pulsado para hablar';
+  if(active){mic.textContent='🎙 Toca para hablar';mic.setAttribute('aria-pressed','false');if(cancel)setStatus('Grabación cancelada · no se envió audio.');}
  }
  function resetAudio(){audio.pause();audio.removeAttribute('src');audio.load();audio.hidden=true;if(lastURL)URL.revokeObjectURL(lastURL);lastURL=null;current=null;queue=[];incoming.textContent='';}
  async function close(){const old=token;token=null;authorized=false;central=false;permissionRun++;micVerified=false;microphoneIssue='';stopRecording(true);resetAudio();seen.clear();refreshButton();setStatus('Radio desconectada');if(old)try{await rpc('close',{},old);}catch{}}
@@ -77,13 +77,12 @@ window.FTRadio = function mount({root,role,getClient,eligible}) {
   if(role==='admin'&&!target.value){setStatus('Selecciona un conductor o toda la flota');return;}
   if(role==='driver'&&!central){setStatus('Administración no está conectada');return;}
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){setStatus('Este dispositivo no permite grabar audio desde la radio');return;}
-  e.preventDefault();held=true;destination=target.value;priority=urgent.checked;const run=++generation;const key=token;mic.textContent='🎙 Preparando micrófono…';setStatus('Solicitando permiso de micrófono…');
-  if(e.pointerId!==undefined)try{mic.setPointerCapture(e.pointerId);}catch{}
+  e.preventDefault();held=true;destination=target.value;priority=urgent.checked;const run=++generation;const key=token;mic.textContent='🎙 Preparando micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');setStatus('Solicitando permiso de micrófono…');
   try{const input=await openMicrophone();if(!held||generation!==run||!can()||key!==token){input.getTracks().forEach(t=>t.stop());return;}
    stream=input;micVerified=true;microphoneIssue='';const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'];const mime=formats.find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw Error('Formato de audio no compatible');
    const rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:24000});recorder=rec;const chunks=[];const dest=destination,flag=priority;recordingStart=Date.now();
    rec.ondataavailable=x=>{if(x.data.size)chunks.push(x.data);};
-   rec.onstop=async()=>{if(run!==generation||key!==token||!can()||!authorized||Date.now()-recordingStart<180){sending=false;refreshButton();return;}
+   rec.onstop=async()=>{if(run!==generation||key!==token||!can()||!authorized){sending=false;refreshButton();return;}if(Date.now()-recordingStart<180){sending=false;setStatus('Audio demasiado breve. Toca para hablar e inténtalo otra vez.');refreshButton();return;}
     sending=true;refreshButton();setStatus('Enviando comunicación…');
     try{const blob=new Blob(chunks,{type:rec.mimeType||mime});if(blob.size>250000||!blob.size)throw Error('Audio demasiado grande o vacío');const data=await toBase64(blob);if(run!==generation||key!==token||!can())return;
      const result=await rpc('send',{p_target:dest||null,p_audio:data,p_mime:rec.mimeType||mime,p_urgent:flag},key);if(key!==token||!can())return;
@@ -91,11 +90,12 @@ window.FTRadio = function mount({root,role,getClient,eligible}) {
     }catch(err){if(key===token)setStatus('No se envió: '+err.message);}finally{sending=false;refreshButton();}
    };
    rec.onerror=()=>{stopRecording(true);setStatus('Error del micrófono');};
-   rec.start();mic.textContent='🔴 Hablando · suelta para enviar';setStatus('Transmitiendo al soltar…');timeout=setTimeout(()=>stopRecording(false),8000);
-  }catch(err){stopRecording(true);micVerified=false;microphoneIssue=microphoneError(err);setStatus(microphoneIssue);refreshButton();}
+   rec.start();mic.textContent='🔴 Grabando · toca para enviar';setStatus('Grabando audio · máximo 8 segundos');timeout=setTimeout(()=>stopRecording(false),8000);
+  }catch(err){if(run!==generation||key!==token)return;stopRecording(true);micVerified=false;microphoneIssue=microphoneError(err);setStatus(microphoneIssue);refreshButton();}
  }
- mic.onpointerdown=e=>{if(e.button===0)void start(e);};mic.onpointerup=()=>stopRecording(false);mic.onpointercancel=()=>stopRecording(true);mic.onlostpointercapture=()=>{if(held)stopRecording(true);};
- mic.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat)void start(e);};mic.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();stopRecording(false);}};mic.onblur=()=>{if(held)stopRecording(true);};
+ mic.setAttribute('aria-pressed','false');
+ mic.onclick=e=>{if(held){e.preventDefault();stopRecording(!recorder);}else if(!sending&&!checkingMic)void start(e);};
+ mic.onkeydown=e=>{if(e.repeat&&(e.key===' '||e.key==='Enter'))e.preventDefault();};
  addEventListener('pagehide',()=>{pageClosed=true;void close();});addEventListener('pageshow',()=>{pageClosed=false;void poll();});addEventListener('offline',()=>{void close();});addEventListener('online',()=>{void poll();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRecording(true);else void poll();});
  setInterval(poll,2500);void poll();
