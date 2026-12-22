@@ -37,7 +37,7 @@ public class JourneyLocationService extends Service implements LocationListener 
  @Override public int onStartCommand(Intent intent,int flags,int id){
   if(intent==null||STOP.equals(intent.getAction())){if(intent!=null)pausedByUser=true;stopSelf();return START_NOT_STICKY;}
   if(RADIO_STOP.equals(intent.getAction())){stopRadio();return START_NOT_STICKY;}
-  if(RADIO_CONNECT.equals(intent.getAction())){String id=intent.getStringExtra("radioToken");if(running&&token!=null&&apiKey!=null&&id!=null&&id.matches("[0-9a-f-]{36}")){if(radio==null||!radio.matches(id)){stopRadio();radio=new JourneyRadio(token,apiKey,id);radio.start();}else radio.refresh(token);}return START_NOT_STICKY;}
+  if(RADIO_CONNECT.equals(intent.getAction())){String radioId=intent.getStringExtra("radioToken");if(running&&token!=null&&apiKey!=null&&radioId!=null&&radioId.matches("[0-9a-f-]{36}")){if(radio==null||!radio.matches(radioId)){stopRadio();radio=new JourneyRadio(token,apiKey,radioId);radio.start();}else radio.refresh(token);}return START_NOT_STICKY;}
   if(REFRESH.equals(intent.getAction())){if(running){token=intent.getStringExtra("token");if(monitor!=null)monitor.refresh(token);if(radio!=null)radio.refresh(token);}else stopSelf();return START_NOT_STICKY;}
   token=intent.getStringExtra("token");apiKey=intent.getStringExtra("apiKey");
   if(token==null||apiKey==null){stopSelf();return START_NOT_STICKY;}
