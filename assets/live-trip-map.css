@@ -17,3 +17,13 @@
 .ft-map-destination { background: #9b4f17; }
 .ft-map-vehicle { background: #087341; }
 .ft-map-stale { background: #6a6a6a; }
+
+
+/* FAST TRIP map palette; the provider's attribution remains visible. */
+.ft-live-map { background:#25292e!important;border:1px solid #937337;color:#eac66b; }
+.ft-live-map .ft-map-tiles {filter:invert(.91) hue-rotate(180deg) saturate(.52) brightness(.78) contrast(1.15);}
+.ft-map-pickup {background:#4b9de2;}
+.ft-map-destination {background:#f2a14c;}
+.ft-map-vehicle,.ft-map-stale {display:grid;place-items:center;font-size:22px;line-height:1;background:#141414;border:2px solid #efc86a;box-shadow:0 0 12px #efc86a80;}
+.ft-map-stale {border-color:#a0a0a0;filter:grayscale(1);box-shadow:none;}
+.ft-live-map .leaflet-tooltip {background:#151515;color:#f8df9e;border-color:#947438;}

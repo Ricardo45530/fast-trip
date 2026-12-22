@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080808"><link rel="manifest" href="/fast-trip/manifest.json"><title>FAST TRIP | Administración</title>
-<style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><link rel="stylesheet" href="./assets/live-trip-map.css?v=3"><style>
 *{box-sizing:border-box}body{margin:0;background:#080808;color:#f5f0e5;font:15px Arial,sans-serif;text-align:center}main{max-width:900px;margin:auto;padding:22px 15px}h1,h2,h3{color:#e5c16b}h1{font-size:30px}.line{width:100px;border-top:2px solid #d7b45a;margin:20px auto}.panel{margin:20px auto;padding:20px;background:#151515;border:1px solid #947438;border-radius:12px}.hidden{display:none!important}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.card{background:#1b1b1b;border:1px solid #6d542b;border-radius:9px;padding:12px;text-align:left}.card p{white-space:pre-line;overflow-wrap:anywhere;line-height:1.5}.entry{border-top:1px solid #5b4723;padding:12px 0;text-align:left;white-space:pre-line;overflow-wrap:anywhere}label{display:block;text-align:left;margin:12px 0 5px}input,select,textarea{width:100%;background:#242424;border:1px solid #b99746;color:#fff;border-radius:7px;padding:12px;font:inherit}button,.button{display:inline-block;cursor:pointer;text-decoration:none;margin:7px 4px;padding:11px 15px;background:linear-gradient(155deg,#fff0b7,#d6a335 55%,#8e5f10);color:#251902;font-weight:bold;border:1px solid #ffe4a1;border-radius:10px;box-shadow:0 3px 0 #65450f}button:disabled{opacity:.5;cursor:not-allowed}.danger{background:#862626;color:#fff;border-color:#e88}.secondary{background:#222;color:#e5c16b}.message,.note{color:#e9ce8d;line-height:1.6;overflow-wrap:anywhere}.small{font-size:12px}.urgent{border:2px solid #e45858;background:#3a1717;padding:12px;border-radius:9px}.password-wrap{position:relative}.password-wrap input{padding-right:90px}.password-wrap button{position:absolute;right:4px;top:2px;margin:3px;padding:8px;font-size:12px}footer{padding:22px;color:#aaa;border-top:1px solid #54411d}a{color:#e9c46b}img{max-width:100%}
 
 .ft-ecuador-flag{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;font-size:clamp(25px,7vw,34px);line-height:1;filter:drop-shadow(0 2px 5px #0009);animation:ft-wave 3s ease-in-out infinite}@keyframes ft-wave{0%,100%{transform:translateX(-50%) rotate(-3deg) skewY(-2deg)}50%{transform:translateX(-50%) rotate(3deg) skewY(2deg)}}@media(prefers-reduced-motion:reduce){.ft-ecuador-flag{animation:none}}
@@ -88,6 +88,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <button data-section="vehiculos">🚙 Vehículos</button>
 <button data-section="cambiosunidad">🔔 Cambios de unidad</button>
 <button data-section="reservasqrz">🔒 Códigos QRZ reservados</button>
+<button data-section="viajesvivos">📍 Viajes en vivo</button>
 <button data-section="reservas">📅 Reservas</button>
 <button data-section="documentos">📄 Documentos</button>
 <button data-section="pagos">💰 Pagos</button>
@@ -98,6 +99,15 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <button data-section="radio">🎙 FAST TRIP Radio</button><button id="btnSalir" class="secondary">Cerrar sesión</button>
 </nav>
 <div class="admin-content">
+<div id="section-viajesvivos" class="panel hidden">
+ <h3>Seguimiento de viajes en vivo</h3>
+ <label for="ftAdminTripSelect">Seleccionar viaje</label>
+ <select id="ftAdminTripSelect" style="width:100%;margin:10px 0" aria-label="Seleccionar viaje activo"></select>
+ <p id="ftAdminTripSummary" style="text-align:left;line-height:1.55;white-space:pre-line"></p>
+ <div id="ftAdminTripMap" class="ft-live-map" aria-label="Mapa de seguimiento GPS del viaje" style="height:clamp(320px,55vh,560px)" hidden></div>
+ <p id="ftAdminTripStatus" role="status" aria-live="polite"></p>
+ <button type="button" id="ftAdminTripRefresh">Actualizar seguimiento</button>
+</div>
 <p id="adminMessage" class="message"></p><div id="section-radio" class="panel hidden"><div id="ftRadioMount"></div></div>
 <div id="section-sugerencias" class="panel hidden"><h3>Sugerencias y reclamos</h3><p class="note">Historial recibido desde las aplicaciones. Los cambios de estado requieren permisos de administrador en Supabase.</p><div id="listaSugerencias"></div></div>
 <div id="section-pruebas" class="panel hidden">
@@ -151,7 +161,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 </section>
 <section id="driverPanel" class="panel hidden"><h2>Panel conductor</h2><p id="driverStatus">Estado: Desconectado</p><button id="btnConectar">🟢 CONECTARSE</button><button id="btnDesconectar" class="secondary">🔴 DESCONECTARSE</button><p id="driverMessage" class="message"></p><a class="button" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">📞 Contactar administración por WhatsApp</a><p class="small">Abre el chat; para llamar, toca el icono de llamada dentro de WhatsApp.</p><button id="btnSalirConductor" class="secondary">Cerrar sesión</button></section>
 </main><footer>FAST TRIP · Guayaquil, Ecuador · Lo hacemos diferente</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/vehicle-brand.js?v=3"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script src="./assets/ft-radio.js?v=1"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/trip-maps.js?v=1"></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./assets/live-trip-map.js?v=3"></script><script src="./assets/vehicle-brand.js?v=3"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script src="./assets/ft-radio.js?v=1"></script><script>
 'use strict';
 const SUPABASE_URL='https://ftiuzwwshcocvkvtdngm.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNcWc4KR76hOSqe9mvs9Tw_Vu4XOicE';
@@ -945,8 +955,59 @@ async function renderReservedQrzes(){
  }catch(e){root.textContent=errorText(e);}
 }
 
-const renderers={radio:()=>window.ftRadioAdmin?.poll(),pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),fotospasajeros:renderPassengerGallery,conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
-async function section(name){if(!(await admin())){say('adminMessage','Acceso no autorizado.');return;}for(const s of Object.keys(renderers))hide('section-'+s);show('section-'+name);activeSection=name;for(const button of document.querySelectorAll('[data-section]')){if(button.dataset.section===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}await renderers[name]();}
+let ftAdminMap=null,ftAdminTimer=null,ftAdminRevision=0,ftAdminBusy=false,ftAdminSelected='';
+function stopAdminLiveMap(){
+ ftAdminRevision++;ftAdminBusy=false;clearInterval(ftAdminTimer);ftAdminTimer=null;
+ ftAdminMap?.clear();ftAdminMap=null;ftAdminSelected='';
+ $('ftAdminTripSelect').replaceChildren();$('ftAdminTripSummary').textContent='';$('ftAdminTripStatus').textContent='';
+}
+async function renderAdminLiveTrips(){
+ if(ftAdminBusy||activeSection!=='viajesvivos'||$('adminPanel').classList.contains('hidden'))return;
+ const revision=ftAdminRevision;ftAdminBusy=true;
+ const current=()=>revision===ftAdminRevision&&activeSection==='viajesvivos'&&!$('adminPanel').classList.contains('hidden');
+ const select=$('ftAdminTripSelect'),summary=$('ftAdminTripSummary'),status=$('ftAdminTripStatus');
+ try{
+  await requireAdmin();if(!current())return;
+  if(typeof liveTripMap==='undefined'||!window.L)throw Error('Mapa no disponible. Comprueba la conexión.');
+  const r=await client.from('trips').select('id,driver_id,passenger_id,vehicle_id,status,origin_text,destination_text,pickup_lat,pickup_lng,destination_lat,destination_lng,pickup_google_expires_at,destination_google_expires_at,estimated_arrival_at,eta_updated_at').in('status',['pending','offered','accepted','in_progress']).order('created_at',{ascending:false}).limit(100);
+  if(!current())return;if(r.error)throw r.error;
+  const trips=r.data||[],chosen=select.value;
+  const labels={pending:'Pendiente',offered:'Ofertado',accepted:'Aceptado',in_progress:'En curso'};
+  select.replaceChildren(...trips.map(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=labels[t.status]+' · '+(t.origin_text||'Recogida')+' → '+(t.destination_text||'Destino');return o;}));
+  if(!trips.length){ftAdminMap?.clear();ftAdminSelected='';summary.textContent='No hay viajes activos.';status.textContent='Las solicitudes y viajes activos aparecerán automáticamente.';return;}
+  if(trips.some(t=>t.id===chosen))select.value=chosen;
+  const t=trips.find(t=>t.id===select.value);
+  if(!t)return;
+  if(ftAdminSelected!==t.id){ftAdminMap?.clear();ftAdminSelected=t.id;}
+  summary.textContent=labels[t.status]+' · '+(t.origin_text||'Recogida')+' → '+(t.destination_text||'Destino');
+  const active=['accepted','in_progress'].includes(t.status);
+  const [gps,passenger,vehicle,driver]=await Promise.all([
+   active?client.from('trip_gps_points').select('latitude,longitude,recorded_at').eq('trip_id',t.id).eq('driver_id',t.driver_id).order('recorded_at',{ascending:false}).limit(60):Promise.resolve({data:[]}),
+   client.from('profiles').select('full_name').eq('id',t.passenger_id).maybeSingle(),
+   t.vehicle_id?client.from('vehicles').select('unit_number,plate').eq('id',t.vehicle_id).maybeSingle():Promise.resolve({data:null}),
+   t.driver_id?client.from('profiles').select('full_name').eq('id',t.driver_id).maybeSingle():Promise.resolve({data:null})
+  ]);
+  if(!current()||select.value!==t.id)return;
+  summary.textContent=[labels[t.status],t.origin_text+' → '+t.destination_text,'Unidad: '+(vehicle.data?.unit_number||'Por asignar')+(vehicle.data?.plate?' · '+vehicle.data.plate:''),'Conductor: '+(driver.data?.full_name||'Por asignar'),'Pasajero: '+(passenger.data?.full_name||'No disponible')].join('\n');
+  if(gps.error)throw gps.error;
+  const latest=gps.data?.[0],point=latest?tripMaps.coordinates(latest.latitude,latest.longitude):null;
+  const fresh=!!point&&liveTripMap.isFresh(latest.recorded_at);
+  ftAdminMap??=liveTripMap.create($('ftAdminTripMap'),{defaultCenter:[-2.17,-79.92]});
+  const trail=(gps.data||[]).slice().reverse().map(p=>tripMaps.coordinates(p.latitude,p.longitude)).filter(Boolean);
+  ftAdminMap.update({vehicle:point,fresh,status:t.status,trail,pickup:t.status!=='in_progress'&&!t.pickup_google_expires_at?tripMaps.coordinates(t.pickup_lat,t.pickup_lng):null,destination:!t.destination_google_expires_at?tripMaps.coordinates(t.destination_lat,t.destination_lng):null});
+  const eta=Date.parse(t.estimated_arrival_at), updated=Date.parse(t.eta_updated_at);
+  const etaText=t.status==='in_progress'&&Number.isFinite(eta)&&eta>=Date.now()&&Date.now()-updated<120000?' · Llegada estimada: '+Math.ceil((eta-Date.now())/60000)+' min':'';
+  status.textContent=(point?(fresh?'GPS actualizado: ':'Última ubicación (GPS desactualizado): ')+new Date(latest.recorded_at).toLocaleTimeString('es-EC'):active?'Esperando GPS del conductor.':'Esperando asignación de conductor.')+etaText+(trail.length>=2?' · Línea dorada: rastro GPS registrado.':'');
+ }catch(e){if(current()){ftAdminMap?.clear();status.textContent='No se pudo actualizar el seguimiento: '+errorText(e);}}
+ finally{if(revision===ftAdminRevision)ftAdminBusy=false;}
+}
+function startAdminLiveMap(){
+ stopAdminLiveMap();ftAdminTimer=setInterval(()=>{if(!document.hidden)void renderAdminLiveTrips();},12000);return renderAdminLiveTrips();
+}
+$('ftAdminTripSelect').onchange=()=>{ftAdminRevision++;ftAdminBusy=false;ftAdminMap?.clear();void renderAdminLiveTrips();};
+$('ftAdminTripRefresh').onclick=()=>void renderAdminLiveTrips();
+const renderers={viajesvivos:startAdminLiveMap,radio:()=>window.ftRadioAdmin?.poll(),pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),fotospasajeros:renderPassengerGallery,conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
+async function section(name){if(!(await admin())){say('adminMessage','Acceso no autorizado.');return;}if(activeSection==='viajesvivos'&&name!=='viajesvivos')stopAdminLiveMap();for(const s of Object.keys(renderers))hide('section-'+s);show('section-'+name);activeSection=name;for(const button of document.querySelectorAll('[data-section]')){if(button.dataset.section===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}await renderers[name]();}
 function showAvailability(available){say('driverStatus','Estado: '+(available?'Conectado':'Desconectado'));$('btnConectar').disabled=available;$('btnDesconectar').disabled=!available;}
 const adminWelcome = $('adminWelcome');
 const adminWelcomeVideo = $('adminWelcomeVideo');
@@ -1116,6 +1177,7 @@ function startAdminPolling(){
  poller=setInterval(async()=>{try{if(await admin()){void refreshPlayTest();const pending=await client.from('passenger_registration_requests').select('id',{count:'exact'}).eq('status','pending');if(!pending.error){const fresh=(pending.data||[]).some(r=>!previousPassengerRequests.has(r.id));previousPassengerRequests=new Set((pending.data||[]).map(r=>r.id));$('passengerAlertBadge').textContent=pending.count?'('+pending.count+' pendientes)':'';if(fresh)beep();}if(activeSection==='pasajeros'){await renderPassengerRequests();await renderTeenRequests();}if(activeSection==='cancelaciones')await renderCancellations(true);else{const {data,error}=await client.from('trip_cancellation_requests').select('id').eq('status','pending').limit(100);if(!error){const fresh=(data||[]).some(r=>!previousPending.has(r.id));if(fresh)beep();previousPending=new Set((data||[]).map(r=>r.id));}}}}catch(e){console.warn('Avisos:',e.message);}},20000);
 }
 function stopAdminPolling(){
+ stopAdminLiveMap();
  $('videoSupportForm').reset();
  clearVideoSupportResults();
  clearInterval(poller);clearInterval(emergencyPoller);emergencyPoller=null;
@@ -1159,4 +1221,5 @@ init().catch(e=>say('loginMessage','Error de inicio: '+errorText(e)));
 <script id="ft-cinematic-script">
 (()=>{const b=document.getElementById('ft-season'),c=document.createElement('canvas');c.setAttribute('aria-hidden','true');b.prepend(c);const g=c.getContext('2d');if(!g)return;let w=0,h=0,frame=0;const reduced=matchMedia('(prefers-reduced-motion: reduce)');const dots=Array.from({length:55},(_,i)=>({x:Math.random(),y:Math.random(),r:1+Math.random()*4,p:Math.random()*6.28}));function draw(t){frame=0;if(b.hidden||document.hidden)return;const d=Math.min(devicePixelRatio||1,2),nw=b.clientWidth,nh=b.clientHeight;if(w!==nw||h!==nh){w=nw;h=nh;c.width=w*d;c.height=h*d;g.setTransform(d,0,0,d,0,0)}g.clearRect(0,0,w,h);const time=reduced.matches?2:t/1000;for(const q of dots){const x=q.x*w,y=b.dataset.season==='christmas'?((q.y+time*(.018+q.r*.007))%1)*h:q.y*h;const a=.18+.35*(1+Math.sin(time*.8+q.p))/2;const glow=g.createRadialGradient(x,y,0,x,y,q.r*5);glow.addColorStop(0,'rgba(255,222,153,'+a+')');glow.addColorStop(1,'rgba(255,195,90,0)');g.fillStyle=glow;g.fillRect(x-q.r*5,y-q.r*5,q.r*10,q.r*10)}if(b.dataset.season==='newyear'){for(let k=0;k<3;k++){const phase=(time*.23+k*.33)%1,x=w*(.13+k*.37),y=h*(.22+(k%2)*.25);for(let j=0;j<32;j++){const angle=j*Math.PI/16+k;const radius=phase*Math.min(w*.12,h*.65);const px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius+phase*phase*22;g.strokeStyle='rgba(255,215,145,'+(1-phase)*.65+')';g.beginPath();g.moveTo(px,py);g.lineTo(px-Math.cos(angle)*8,py-Math.sin(angle)*8);g.stroke()}}}if(!reduced.matches)frame=requestAnimationFrame(draw)}function start(){if(!frame&&!b.hidden&&!document.hidden)frame=requestAnimationFrame(draw)}new MutationObserver(start).observe(b,{attributes:true,attributeFilter:['hidden','data-season']});document.addEventListener('visibilitychange',start);window.addEventListener('resize',start);start()})();
 </script><script>window.ftCanAutoRefresh=()=>!recoveryMode&&document.getElementById('adminPanel').classList.contains('hidden');</script><script src="./assets/ft-auto-refresh.js?v=1"></script></body></html>
+
 

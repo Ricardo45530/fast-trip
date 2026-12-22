@@ -99,8 +99,8 @@ function addTripTracking(trip){
  $('ftPassengerJourney').hidden=false;
  $('ftPassengerJourneyTitle').textContent=trip.arrived_at&&trip.status==='accepted'?'Tu conductor ha llegado':STATUS[trip.status]||'Tu viaje';
  let view=tripTracking.get(trip.id);
- if(!view){view={trip,map:liveTripMap.create(canvas,{defaultCenter:[-2.17,-79.92]}),note,lastPoint:null};tripTracking.set(trip.id,view);}
- else view.trip=trip;
+ if(!view){view={trip,map:liveTripMap.create(canvas,{defaultCenter:[-2.17,-79.92]}),note,lastPoint:null,trail:[]};tripTracking.set(trip.id,view);}
+ else {if(view.trip.driver_id!==trip.driver_id){view.lastPoint=null;view.trail=[];}view.trip=trip;}
  updateTripTracking(view);
 }
 function updateTripTracking(view, failed=false){
@@ -109,7 +109,7 @@ function updateTripTracking(view, failed=false){
  const vehicle=active&&lastPoint ? tripMaps.coordinates(lastPoint.latitude,lastPoint.longitude) : null;
  const fresh=Boolean(vehicle&&!failed&&liveTripMap.isFresh(lastPoint.recorded_at));
  map.update({
-  vehicle, fresh, status:trip.status,
+  vehicle, fresh, status:trip.status, trail:active?view.trail:[],
   pickup:trip.status!=='in_progress'&&!trip.pickup_google_expires_at
    ? tripMaps.coordinates(trip.pickup_lat,trip.pickup_lng) : null,
   destination:!trip.destination_google_expires_at
@@ -117,16 +117,18 @@ function updateTripTracking(view, failed=false){
  });
  const stops=trip.status==='in_progress'?'Naranja: destino.':'Azul: recogida · Naranja: destino.';
  const status=vehicle
-  ? (fresh?'Verde: vehículo · Actualizado a las ':'Gris: última ubicación · ') + new Date(lastPoint.recorded_at).toLocaleTimeString('es-EC')
+  ? (fresh?'Dorado: vehículo · Actualizado a las ':'Gris: última ubicación · ') + new Date(lastPoint.recorded_at).toLocaleTimeString('es-EC')
   : active?'Esperando la ubicación del conductor.':'Buscando un conductor cercano.';
- note.textContent=stops+' '+status+(failed?' No se pudo actualizar.':'');
+ const eta=Date.parse(trip.estimated_arrival_at), updated=Date.parse(trip.eta_updated_at);
+ const etaText=trip.status==='in_progress'&&Number.isFinite(eta)&&eta>=Date.now()&&Date.now()-updated<120000?' · Llegada estimada: '+Math.ceil((eta-Date.now())/60000)+' min':'';
+ note.textContent=stops+' '+status+etaText+(view.trail?.length>=2?' · Línea dorada: rastro GPS registrado.':'')+(failed?' No se pudo actualizar.':'');
 }
 async function refreshTripTracking(){
  const active=[...tripTracking.values()].filter(({trip})=>['accepted','in_progress'].includes(trip.status));
  await Promise.all(active.map(async view=>{
-  const result=await client.from('trip_gps_points').select('latitude,longitude,recorded_at').eq('trip_id',view.trip.id).order('recorded_at',{ascending:false}).limit(1);
+  const result=await client.from('trip_gps_points').select('latitude,longitude,recorded_at').eq('trip_id',view.trip.id).eq('driver_id',view.trip.driver_id).order('recorded_at',{ascending:false}).limit(60);
   if(tripTracking.get(view.trip.id)!==view)return;
-  if(!result.error)view.lastPoint=result.data?.[0]??null;
+  if(!result.error){view.lastPoint=result.data?.[0]??null;view.trail=(result.data||[]).slice().reverse().map(p=>tripMaps.coordinates(p.latitude,p.longitude)).filter(Boolean);}
   updateTripTracking(view, Boolean(result.error));
  }));
 }
@@ -359,3 +361,4 @@ async function init(){
  }
 }
 init().catch(()=>{screen(passengerExperience.isReturning()?'access':'welcome');message('connection','No se pudo iniciar la app. Revisa tu conexión y vuelve a abrirla.');$('connection').classList.remove('hidden');});
+
