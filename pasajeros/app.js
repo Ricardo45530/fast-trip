@@ -99,7 +99,7 @@ function addTripTracking(trip){
  if(typeof liveTripMap==='undefined')return;
  const canvas=$('ftPassengerMap'),note=$('ftPassengerMapNote');
  $('ftPassengerJourney').hidden=false;
- $('ftPassengerJourneyTitle').textContent=trip.arrived_at&&trip.status==='accepted'?'Tu conductor ha llegado':STATUS[trip.status]||'Tu viaje';
+ $('ftPassengerJourneyTitle').textContent=(trip.arrived_at&&trip.status==='accepted'?'Tu conductor ha llegado':STATUS[trip.status]||'Tu viaje')+(trip.total_amount!=null?' · '+MONEY.format(Number(trip.total_amount)):'');
  let view=tripTracking.get(trip.id);
  if(!view){view={trip,map:liveTripMap.create(canvas,{defaultCenter:[-2.17,-79.92]}),note,lastPoint:null,trail:[]};tripTracking.set(trip.id,view);}
  else {if(view.trip.driver_id!==trip.driver_id){view.lastPoint=null;view.trail=[];}view.trip=trip;}
@@ -247,7 +247,18 @@ $('tripForm').onsubmit=async e=>{
  if(googleDestination)payload.destination_google_expires_at=new Date().toISOString();
  const guardian=await client.rpc('passenger_guardian_status');if(guardian.error)throw guardian.error;
  if(guardian.data?.is_adolescent){const r=await client.rpc('request_adolescent_trip_with_payment',{p_method:method,p_fee_ack:feeAck,p_google_pickup:googlePickup,p_google_destination:googleDestination,p_pet:payload.pet_declared,p_cargo:payload.cargo_declared,p_detail:payload.travel_items_detail,p_origin:[origin,pickupPoint?.label].filter(Boolean).join(' · '),p_destination:exactDestination,p_service:payload.service_type,p_destination_lat:destinationPoint.lat,p_destination_lng:destinationPoint.lng,p_pickup_lat:pickupPoint?.lat??null,p_pickup_lng:pickupPoint?.lng??null});if(r.error)throw r.error;$('tripForm').reset();passengerFlow.clearDestination();pickup=null;passengerFlow.clearPickupSearch();message('tripMessage','Solicitud registrada. Tu representante debe autorizar este viaje por WhatsApp y Administración debe verificarlo antes de buscar conductor.');await loadTrips();tab('history');return;}
- message('tripMessage','Enviando solicitud a FAST TRIP…');const r=await client.from('trips').insert(payload).select('id').single();if(r.error||!r.data?.id)throw r.error||Error('El servidor no confirmó la solicitud. Revisa Mis viajes antes de volver a enviarla.');passengerExperience.nextLandscape();
+ let hours;
+ if(payload.service_type==='Viaje por hora'){const raw=prompt('¿Cuántas horas necesitas el servicio? (1 a 24)','1');if(raw===null)return;hours=Number(raw);if(!Number.isInteger(hours)||hours<1||hours>24){message('tripMessage','Ingresa un número entero de horas entre 1 y 24.');return;}}
+ message('tripMessage','Calculando la tarifa por carretera…');
+ const quote=await client.functions.invoke('passenger-routing',{body:{action:'fare_quote',service:payload.service_type,cargo:payload.cargo_declared,hours,google_maps:tripMaps.googleMapConfigured,pickup_lat:payload.pickup_lat,pickup_lng:payload.pickup_lng,destination_lat:payload.destination_lat,destination_lng:payload.destination_lng,origin:[origin,payload.pickup_address].join(' · '),destination:exactDestination}});
+ const q=quote.data;
+ if(quote.error||!q?.id||!Number.isFinite(Number(q.total_amount))||Number(q.total_amount)<=0||Date.parse(q.valid_until)<=Date.now()){message('tripMessage','No se pudo calcular la tarifa por carretera. No se ha enviado la solicitud. Intenta nuevamente.');return;}
+ if(currentUser?.id!==uid||$('origin').value.trim()!==origin||$('destination').value.trim()!==destination||$('destinationReference').value.trim()!==destinationReference||$('service').value!==payload.service_type||$('tripPayment').value!==method||$('tripCargo').value!==cargo||$('tripPet').value!==pet||$('tripItemsDetail').value.trim()!==itemsDetail){message('tripMessage','Los datos cambiaron. Confirma de nuevo para calcular la tarifa correcta.');return;}
+ const extra=Number(pendingFee?.amount||0),amount=Number(q.total_amount);
+ const detail='Tarifa del viaje: '+MONEY.format(amount)+'\nDistancia por carretera: '+Number(q.distance_km).toFixed(2)+' km'+(hours?'\nHoras contratadas: '+hours:'')+(extra>0?'\nCargo FAST TRIP: '+MONEY.format(extra)+'\nTotal: '+MONEY.format(amount+extra):'')+'\nNo incluye espera adicional ni peajes. '+(method==='card'?'Central confirmará las condiciones del cobro con tarjeta. ':'')+'\n¿Confirmas este viaje por el valor indicado?';
+ if(!confirm(detail)){message('tripMessage','No se envió el viaje. Puedes modificar la solicitud.');return;}
+ payload.fare_quote_id=q.id;
+ message('tripMessage','Enviando solicitud con tarifa '+MONEY.format(amount)+'…');const r=await client.from('trips').insert(payload).select('id').single();if(r.error||!r.data?.id)throw r.error||Error('El servidor no confirmó la solicitud. Revisa Mis viajes antes de volver a enviarla.');passengerExperience.nextLandscape();
  $('tripForm').reset();passengerFlow.clearDestination();pickup=null;passengerFlow.clearPickupSearch();message('tripMessage','Solicitud enviada. Espera la confirmación de un conductor.');await loadTrips();tab('history');
  }catch(err){message('tripMessage','No se pudo confirmar el envío. '+errorText(err)+' Revisa Mis viajes antes de reintentar.');}finally{submittingTrip=false;btn.disabled=trips.some(t=>ACTIVE.includes(t.status));}
 };

@@ -110,6 +110,43 @@ Deno.serve(async req=>{
  const profile=await db.from('profiles').select('role,status').eq('id',user.data.user.id).maybeSingle();if(profile.data?.status!=='approved')return reply(403,{message:'Cuenta no aprobada'});
  try{
   const body=await req.json();
+  if(body.action==='fare_quote'){
+   if(profile.data.role!=='passenger')return reply(403,{message:'Acceso de pasajero requerido'});
+   const service=body.service, cargo=body.cargo===true, hours=body.hours;
+   const services=['Transporte ejecutivo','Traslado al aeropuerto','Encomiendas','Viaje privado / turismo','Viaje por hora'];
+   const coords=[body.pickup_lng,body.pickup_lat,body.destination_lng,body.destination_lat];
+   if(!services.includes(service)||coords.some((v,i)=>typeof v!=='number'||!Number.isFinite(v)||(i%2===0?(v< -92.1||v> -75):(v< -5.1||v>1.7)))||(service==='Viaje por hora'&&(!Number.isInteger(hours)||hours<1||hours>24)))return reply(400,{message:'Confirma los puntos y el servicio'});
+   const useGoogle=body.google_maps===true;
+   if(useGoogle&&!googleKey)return reply(503,{message:'Google Maps no configurado'});
+   const slot=await db.rpc('claim_map_request',{p_service:useGoogle?'google_routing':'routing'});
+   if(slot.error||slot.data!==true)return reply(429,{message:'Calculando otras rutas, vuelve a intentar'});
+   let meters:number,seconds:number;
+   if(useGoogle){
+    const waypoint=(latitude:number,longitude:number)=>({location:{latLng:{latitude,longitude}}});
+    const data=await googleRequest('https://routes.googleapis.com/directions/v2:computeRoutes','routes.duration,routes.distanceMeters',{origin:waypoint(coords[1],coords[0]),destination:waypoint(coords[3],coords[2]),travelMode:'DRIVE',routingPreference:'TRAFFIC_AWARE',regionCode:'EC'});
+    meters=Number(data.routes?.[0]?.distanceMeters);seconds=Number(String(data.routes?.[0]?.duration||'').replace(/s$/,''));
+   }else{
+    const url='https://routing.openstreetmap.de/routed-car/route/v1/driving/'+coords[0].toFixed(6)+','+coords[1].toFixed(6)+';'+coords[2].toFixed(6)+','+coords[3].toFixed(6)+'?overview=false';
+    const response=await fetch(url,{headers:{'User-Agent':'FASTTRIP/1.0 https://fasttripecuador.com'},signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw Error('Ruta no disponible');
+    const route=await response.json();if(route.code!=='Ok')throw Error('Ruta no disponible');
+    meters=Number(route.routes?.[0]?.distance);seconds=Number(route.routes?.[0]?.duration);
+   }
+   if(!Number.isFinite(meters)||meters<=0||!Number.isFinite(seconds)||seconds<=0)throw Error('Ruta no disponible');
+   const km=Math.round(meters)/1000, minutes=service==='Viaje por hora'?hours*60:Math.max(1,Math.ceil(seconds/60));
+   const code=service==='Viaje por hora'?'hourly':service==='Encomiendas'?'parcel':cargo?'cargo':'standard';
+   const now=new Date(),localHour=(now.getUTCHours()+19)%24,night=localHour>=22||localHour<6;
+   const fare=await db.rpc('calculate_fast_trip_fare',{p_service_type:code,p_distance_km:km,p_duration_minutes:minutes,p_waiting_minutes:0,p_toll_count:0,p_is_night:night});
+   if(fare.error||!Number.isFinite(Number(fare.data))||Number(fare.data)<=0)throw Error('Tarifa no disponible');
+   const locationLabels=[body.origin,body.destination].filter(x=>typeof x==='string').join(' ').slice(0,1000).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+   const zone=/\blos ceibos\b|\bentre rios\b|\bvia a la costa\b|\bchongon\b/.test(locationLabels)&&code!=='hourly'?1:0;
+   const amount=Math.round((Number(fare.data)+zone)*100)/100;
+   const id=crypto.randomUUID(),quotedAt=now.toISOString();
+   const record={user_id:user.data.user.id,service,cargo,pickup_lat:coords[1],pickup_lng:coords[0],destination_lat:coords[3],destination_lng:coords[2],distance_km:km,duration_minutes:minutes,total_amount:amount,quoted_at:quotedAt,zone_surcharge:zone,night,provider:useGoogle?'google':'osm'};
+   const saved=await db.from('trip_route_cache').insert({key:'fare-quote:'+id,data:record,expires_at:new Date(now.getTime()+135*60000).toISOString()});
+   if(saved.error)throw Error('No se pudo guardar la cotización');
+   return reply(200,{id,distance_km:km,duration_minutes:minutes,total_amount:amount,zone_surcharge:zone,night,valid_until:new Date(now.getTime()+15*60000).toISOString()});
+  }
   if(body.action==='reverse_pickup'){
    if(profile.data.role!=='passenger')return reply(403,{message:'Acceso de pasajero requerido'});
    const {lat,lng}=body;
