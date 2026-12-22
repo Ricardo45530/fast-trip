@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.os.PersistableBundle;
 import java.lang.ref.WeakReference;
 import android.provider.Settings;
+import android.widget.Toast;
 
 import java.net.MalformedURLException;
 import java.util.concurrent.TimeUnit;
@@ -60,8 +61,13 @@ public final class DirectUpdates {
                     .build());
         }
 
+        if (dialogVisible || journeyActive(activity)) { requestCheck(activity); return; }
+        if (Build.VERSION.SDK_INT >= 28 && activity.getPackageManager().canRequestPackageInstalls() && System.currentTimeMillis() < prefs.getLong("requested_install_until", 0)) {
+            prefs.edit().remove("requested_install_until").apply();
+            schedule(activity, INSTALL_JOB, "install");
+            return;
+        }
         requestCheck(activity);
-        if (dialogVisible || journeyActive(activity)) return;
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()
                 && System.currentTimeMillis()-prefs.getLong("permission_notice_at",0)>TimeUnit.DAYS.toMillis(1)) {
             prefs.edit().putLong("permission_notice_at", System.currentTimeMillis()).apply();
@@ -87,6 +93,25 @@ public final class DirectUpdates {
         }
     }
 
+    // The caller has selected its own role's official update link. The job selects
+    // the release exclusively from the installed package and checks its signature.
+    public static boolean requestInstall(Activity activity) {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        if (journeyActive(activity)) {
+            Toast.makeText(activity, "Actualiza al finalizar tu viaje o jornada.", Toast.LENGTH_LONG).show();
+            return true;
+        }
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            preferences(activity).edit().putLong("requested_install_until", System.currentTimeMillis()+TimeUnit.MINUTES.toMillis(5)).apply();
+            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", activity.getPackageName(), null)));
+            return true;
+        }
+        preferences(activity).edit().remove("requested_install_until").apply();
+        schedule(activity, INSTALL_JOB, "install");
+        Toast.makeText(activity, "Comprobando la actualización de " + activity.getApplicationInfo().loadLabel(activity.getPackageManager()), Toast.LENGTH_LONG).show();
+        return true;
+    }
+
     private static void showAvailable(Activity activity) {
         if(dialogVisible||activity.isFinishing()||!appVisible||journeyActive(activity))return;
         SharedPreferences prefs=preferences(activity);
@@ -100,10 +125,10 @@ public final class DirectUpdates {
                 show(activity,new AlertDialog.Builder(activity).setTitle("Actualización de FAST TRIP").setMessage("Esta versión antigua de Android necesita confirmar la instalación desde el navegador.").setNegativeButton("Después",null).setPositiveButton("Actualizar",(d,b)->activity.startActivity(new Intent(Intent.ACTION_VIEW,legacy))));return;
             }
             show(activity, new AlertDialog.Builder(activity)
-                    .setTitle("Actualización de FAST TRIP disponible")
+                    .setTitle("Actualización de "+activity.getApplicationInfo().loadLabel(activity.getPackageManager())+" disponible")
                     .setMessage("La versión "+version+" está disponible. FAST TRIP descargará e instalará el archivo firmado; Android puede solicitar confirmación. Actualiza cuando no estés atendiendo un viaje.")
                     .setNegativeButton("Después", (dialog, button) -> prefs.edit().putString("notice_version", version).putLong("notice_until", System.currentTimeMillis()+TimeUnit.MINUTES.toMillis(15)).apply())
-                    .setPositiveButton("Actualizar", (dialog, button) -> { if(!activity.getPackageManager().canRequestPackageInstalls()) { activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.fromParts("package",activity.getPackageName(),null))); } else { schedule(activity,INSTALL_JOB,"install"); } }));
+                    .setPositiveButton("Actualizar", (dialog, button) -> requestInstall(activity)));
         } catch (PackageManager.NameNotFoundException | MalformedURLException ignored) {
             // The running package and a version from the official feed should always be present.
         }

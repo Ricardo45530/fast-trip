@@ -1,6 +1,8 @@
 const notice=document.querySelector("[data-apk-update-notice]");
 if(notice&&/Android/i.test(navigator.userAgent)){
  const [role,fallback]=notice.dataset.apkUpdateNotice.split("-");
+ const pageRole=location.pathname.match(/\/(pasajeros|conductor)(?:\/|$)/)?.[1];
+ if(role!==pageRole||!["pasajeros","conductor"].includes(role)){notice.hidden=true;}else{
  const asset=role==="conductor"?"FAST-TRIP-Conductor.apk":"FAST-TRIP-Pasajeros.apk";
  const link=notice.querySelector("a"),title=notice.querySelector("strong"),copy=notice.querySelector("p");
  const split=v=>/^\d+\.\d+\.\d+$/.test(v||"")?v.split(".").map(Number):null;
@@ -15,7 +17,7 @@ if(notice&&/Android/i.test(navigator.userAgent)){
   }
   const key="fast-trip:apk-update:"+role+"-"+latest;
   try{if(Number(localStorage.getItem(key+"-until"))>Date.now()||(!installed&&localStorage.getItem(key)==="dismissed")){notice.hidden=true;return;}}catch{}
-  link.href=url(latest);title.textContent=(installed?"Actualización disponible · ":"FAST TRIP ")+(role==="conductor"?"Conductor":"Pasajeros")+" "+latest;
+  link.href=url(latest);link.textContent="Actualizar "+(role==="conductor"?"Conductor":"Pasajeros");title.textContent=(installed?"Actualización disponible · ":"FAST TRIP ")+(role==="conductor"?"Conductor":"Pasajeros")+" "+latest;
   copy.textContent=installed?"La app comprueba las nuevas versiones automáticamente. Si Android solicita confirmación, instala sobre la app actual, sin desinstalarla.":"Instala la versión oficial para recibir las próximas actualizaciones desde la propia aplicación.";
   notice.hidden=false;notice.querySelector("button").onclick=()=>{notice.hidden=true;try{if(installed)localStorage.setItem(key+"-until",String(Date.now()+15*60*1000));else localStorage.setItem(key,"dismissed");}catch{}};
  }
@@ -43,4 +45,5 @@ if(notice&&/Android/i.test(navigator.userAgent)){
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)void check();});
  window.addEventListener("online",()=>void check());
  window.addEventListener("pageshow",()=>void check());
+}
 }

@@ -36,8 +36,13 @@ public final class DirectUpdateJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
-        if(!CHECKING.compareAndSet(false,true))return false;
         final String mode=params.getExtras().getString("mode", "background");
+        if(!CHECKING.compareAndSet(false,true)){
+            if(!"install".equals(mode))return false;
+            // An explicit update must not be dropped if an automatic check is running.
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(()->jobFinished(params,true));
+            return true;
+        }
         worker = new Thread(() -> {
             try {
                 checkForUpdate(mode);

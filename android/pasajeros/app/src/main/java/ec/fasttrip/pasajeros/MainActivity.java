@@ -121,6 +121,19 @@ public class MainActivity extends Activity {
  }
  private boolean navigate(Uri uri){
   if(trusted(uri))return false;
+  // Un enlace de actualización jamás debe abrir el panel ni el paquete de otro rol.
+  String host=uri.getHost(),path=uri.getPath();
+  if("https".equals(uri.getScheme())&&"github.com".equals(host)&&path!=null&&path.startsWith("/Ricardo45530/fast-trip/releases")){
+   if(path.matches("/Ricardo45530/fast-trip/releases/download/pasajeros-v[0-9]+\\.[0-9]+\\.[0-9]+/FAST-TRIP-Pasajeros\\.apk")){
+    if(DirectUpdates.requestInstall(this))return true;
+    // Versiones sin actualizador nativo: conservar exclusivamente el enlace del APK de Pasajeros.
+   }else{
+    Toast.makeText(this,"Esta aplicación solo admite actualizaciones de FAST TRIP Pasajeros.",Toast.LENGTH_LONG).show();return true;
+   }
+  }
+  if("https".equals(uri.getScheme())&&"ricardo45530.github.io".equals(host)&&path!=null&&(path.equals("/fast-trip")||path.equals("/fast-trip/")||path.equals("/fast-trip/index.html")||path.startsWith("/fast-trip/conductor")||path.startsWith("/fast-trip/admin"))){
+   Toast.makeText(this,"Estás en FAST TRIP Pasajeros.",Toast.LENGTH_SHORT).show();return true;
+  }
   String scheme=uri.getScheme();
   if("https".equals(scheme)||"mailto".equals(scheme)||"tel".equals(scheme)){
    try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(ActivityNotFoundException e){Toast.makeText(this,"No hay una aplicación disponible para abrir este enlace.",Toast.LENGTH_LONG).show();}
