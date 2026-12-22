@@ -1,6 +1,7 @@
 package ec.fasttrip.conductor;
 
 import android.Manifest;
+import ec.fasttrip.background.TripMonitor;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -15,20 +16,23 @@ import java.util.concurrent.*;
 public class JourneyLocationService extends Service implements LocationListener {
  public static final String START="ec.fasttrip.conductor.LOCATION_START", STOP="ec.fasttrip.conductor.LOCATION_STOP", REFRESH="ec.fasttrip.conductor.LOCATION_REFRESH";
  private static final String CHANNEL="fasttrip_journey_location";
- private static volatile boolean running=false;
+ private static volatile boolean running=false,pausedByUser=false;
+ public static boolean pausedByUser(){return pausedByUser;}
+ public static void clearManualPause(){pausedByUser=false;}
  public static boolean running(){return running;}
  private volatile String token,apiKey;
  private LocationManager manager;
+ private TripMonitor monitor;
  private final ExecutorService network=Executors.newSingleThreadExecutor();
  private long lastSent=0;
  private boolean busy=false;
  @Override public IBinder onBind(Intent intent){return null;}
  @Override public int onStartCommand(Intent intent,int flags,int id){
-  if(intent==null||STOP.equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
-  if(REFRESH.equals(intent.getAction())){if(running)token=intent.getStringExtra("token");else stopSelf();return START_NOT_STICKY;}
+  if(intent==null||STOP.equals(intent.getAction())){if(intent!=null)pausedByUser=true;stopSelf();return START_NOT_STICKY;}
+  if(REFRESH.equals(intent.getAction())){if(running){token=intent.getStringExtra("token");if(monitor!=null)monitor.refresh(token);}else stopSelf();return START_NOT_STICKY;}
   token=intent.getStringExtra("token");apiKey=intent.getStringExtra("apiKey");
   if(token==null||apiKey==null){stopSelf();return START_NOT_STICKY;}
-  if(running)return START_NOT_STICKY;
+  if(running){if(monitor!=null)monitor.refresh(token);return START_NOT_STICKY;}
   if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
   try{
    NotificationManager nm=getSystemService(NotificationManager.class);
@@ -45,6 +49,8 @@ public class JourneyLocationService extends Service implements LocationListener 
    if(fine&&manager.isProviderEnabled(LocationManager.GPS_PROVIDER)){manager.requestLocationUpdates(LocationManager.GPS_PROVIDER,12000,0,this);any=true;}
    if(manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)){manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,12000,0,this);any=true;}
    if(!any){stopSelf();return START_NOT_STICKY;}running=true;
+   monitor=new TripMonitor(this,MainActivity.class,true,()->new Handler(Looper.getMainLooper()).post(this::stopSelf));
+   if(!monitor.configure(token,apiKey,null)){stopSelf();return START_NOT_STICKY;}monitor.start();
   }catch(Exception e){stopSelf();}
   return START_NOT_STICKY;
  }
@@ -69,5 +75,5 @@ public class JourneyLocationService extends Service implements LocationListener 
  @Override public void onProviderEnabled(String p){}
  @Override public void onProviderDisabled(String p){}
  @Override public void onStatusChanged(String p,int s,Bundle e){}
- @Override public void onDestroy(){running=false;token=null;apiKey=null;if(manager!=null)manager.removeUpdates(this);network.shutdownNow();stopForeground(true);super.onDestroy();}
+ @Override public void onDestroy(){running=false;token=null;apiKey=null;if(manager!=null)manager.removeUpdates(this);network.shutdownNow();if(monitor!=null)monitor.stop();stopForeground(true);super.onDestroy();}
 }

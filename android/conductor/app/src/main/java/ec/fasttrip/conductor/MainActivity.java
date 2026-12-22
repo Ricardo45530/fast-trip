@@ -23,11 +23,12 @@ public class MainActivity extends Activity {
  private static final String[] PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"};
  private WebView web;
  private boolean foreground=false;
+ private boolean notificationAsked=false;
  private class LocationBridge {
   @android.webkit.JavascriptInterface public void start(String token,String key){runOnUiThread(()->{
    boolean ok=false;
    if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384&&key!=null&&key.length()<4096){
-    try{if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},44);if(web!=null)web.evaluateJavascript("window.ftNativeGPSResult?.(false)",null);return;}Intent service=new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.START).putExtra("token",token).putExtra("apiKey",key);
+    try{if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!notificationAsked){notificationAsked=true;requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},44);}Intent service=new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.START).putExtra("token",token).putExtra("apiKey",key);
      if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(service);else startService(service);ok=true;
     }catch(Exception ignored){}
    }
@@ -36,6 +37,8 @@ public class MainActivity extends Activity {
   });}
   @android.webkit.JavascriptInterface public void refresh(String token){runOnUiThread(()->{if(JourneyLocationService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384){try{startService(new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.REFRESH).putExtra("token",token));}catch(Exception ignored){}}});}
   @android.webkit.JavascriptInterface public boolean running(){return JourneyLocationService.running();}
+  @android.webkit.JavascriptInterface public boolean pausedByUser(){return JourneyLocationService.pausedByUser();}
+  @android.webkit.JavascriptInterface public void clearManualPause(){if(web!=null&&foreground)JourneyLocationService.clearManualPause();}
   @android.webkit.JavascriptInterface public void stop(){runOnUiThread(()->stopService(new Intent(MainActivity.this,JourneyLocationService.class)));}
  }
 
@@ -146,18 +149,18 @@ public class MainActivity extends Activity {
   setContentView(web);web.loadUrl("https://ricardo45530.github.io/fast-trip/conductor/?v=pin-20261220");
  }
  @Override protected void onResume() {
-  super.onResume();foreground=true;
-  DirectUpdates.resume(this);
+  super.onResume();foreground=true;ec.fasttrip.background.TripMonitor.foreground=true;
+  DirectUpdates.resume(this);if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("window.ftResumeJourney?.()",null);
  }
 
  @Override protected void onPause() {
-  foreground=false;DirectUpdates.pause();
+  foreground=false;ec.fasttrip.background.TripMonitor.foreground=false;DirectUpdates.pause();
   if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))) web.evaluateJavascript("window.ftRadioDriver?.cancelRecording?.()",null);
   super.onPause();
  }
 
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);
-  if(request==44&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("if(typeof nativeGpsRequested!=='undefined')nativeGpsRequested=false;",null);
+  if(request==44&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("window.ftResumeJourney?.()",null);
   if (request==43 && microphoneRequest!=null) {
    PermissionRequest pending=microphoneRequest; microphoneRequest=null;
    if (results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED && web!=null && web.getUrl()!=null && trusted(Uri.parse(web.getUrl())) && "https://ricardo45530.github.io".equals(pending.getOrigin().toString().replaceAll("/$",""))) pending.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
@@ -191,5 +194,5 @@ public class MainActivity extends Activity {
  }
 
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
- @Override protected void onDestroy(){stopService(new Intent(this,JourneyLocationService.class));if(microphoneRequest!=null){microphoneRequest.deny();microphoneRequest=null;}if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
+ @Override protected void onDestroy(){if(microphoneRequest!=null){microphoneRequest.deny();microphoneRequest=null;}if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(photoCallback!=null){photoCallback.onReceiveValue(null);photoCallback=null;}if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null)web.destroy();super.onDestroy();}
 }

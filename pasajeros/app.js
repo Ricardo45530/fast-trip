@@ -19,7 +19,9 @@ function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefi
 function link(text,url){const a=node('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function button(text,run,cls){const b=node('button',text,cls);b.type='button';b.onclick=run;return b;}
 function connection(){ $('connection').classList.toggle('hidden',navigator.onLine); }
-function stopPolling(){const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');}if(poll)clearInterval(poll);poll=null;trips=[];cancelRequests=[];lastRender='';journeyKey='';clearTripTracking();$('tripHistory').replaceChildren();}
+let nativePassengerTrip=null,nativePassengerStarting=false;
+async function syncNativePassengerTrip(journey){const bridge=window.FastTripPassenger;if(!bridge)return;if(!journey){bridge.stop();nativePassengerTrip=null;return;}if(document.hidden||nativePassengerStarting||(nativePassengerTrip===journey.id&&bridge.running()))return;nativePassengerStarting=true;const uid=currentUser?.id;try{const session=await client.auth.getSession();if(currentUser?.id===uid&&session.data?.session&&trips.some(t=>t.id===journey.id&&ACTIVE.includes(t.status))){bridge.start(session.data.session.access_token,SUPABASE_KEY,journey.id);nativePassengerTrip=journey.id;}}finally{nativePassengerStarting=false;}}
+function stopPolling(){window.FastTripPassenger?.stop();nativePassengerTrip=null;const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');}if(poll)clearInterval(poll);poll=null;trips=[];cancelRequests=[];lastRender='';journeyKey='';clearTripTracking();$('tripHistory').replaceChildren();}
 async function checkPassenger(showWelcome=false){
  const {data,error}=await client.auth.getUser();
  if(error||!data?.user){currentUser=null;stopPolling();screen('access');return false;}
@@ -34,7 +36,7 @@ async function checkPassenger(showWelcome=false){
  message('profileName',profile.full_name);message('profilePhone',profile.phone||'Teléfono por confirmar con DARO');
  const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');if(!isPlayTest){const uid=currentUser.id;void client.from('ft_passenger_brand_photos').select('image_data_url').eq('passenger_id',uid).maybeSingle().then(r=>{if(currentUser?.id===uid&&!r.error&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.data?.image_data_url||'')){photo.src=r.data.image_data_url;photo.hidden=false;}}).catch(()=>{});}}
  if(showWelcome&&!isPlayTest)window.showFastTripWelcome?.();
- if(!await passengerFlow.afterApprovedLogin({skipGuide:isPlayTest}))return false;screen('tripPanel');if(!poll)poll=setInterval(()=>{if(!document.hidden&&activeScreen==='tripPanel')void loadTrips();},tripRefreshInterval());return true;
+ if(!await passengerFlow.afterApprovedLogin({skipGuide:isPlayTest}))return false;screen('tripPanel');if(!poll)poll=setInterval(()=>{if(activeScreen==='tripPanel'&&(!document.hidden||!window.FastTripPassenger?.running()))void loadTrips();},tripRefreshInterval());return true;
 }
 function tripRefreshInterval(){return currentUser?.app_metadata?.fast_trip_play_test==='passenger'?5000:12000;}
 async function loadTrips(){
@@ -50,7 +52,7 @@ async function loadTrips(){
  if(t.error)throw t.error;
  if(teen.error)throw teen.error;teenRequests=teen.data||[];trips=(t.data||[]).map(x=>({...x,already_rated:!rated.error&&rated.data.some(r=>r.trip_id===x.id)}));cancelRequests=c.data||[];if(!fees.error){const pending=fees.data.filter(x=>x.status==='pending'),due=fees.data.filter(x=>x.status==='awaiting_collection');message('companyFeeNotice',pending.length?'Cargo de USD 1,00 para el próximo viaje. '+pending[0].reason:due.length?'Tienes '+due.length+' cargo(s) pendiente(s) de depósito a FAST TRIP. Consulta a DARO.':'');}await passengerFlow.refreshEta(trips);if(await passengerFlow.processTrips(trips))return;
  message('syncStatus',c.error?'Viajes actualizados. No se pudieron consultar las cancelaciones.':'Actualizado a las '+new Date().toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})+' · se actualiza cada '+tripRefreshInterval()/1000+' segundos');
- const journey=trips.find(t=>ACTIVE.includes(t.status));const newJourneyKey=journey?journey.id+':'+journey.status:'';if(newJourneyKey&&newJourneyKey!==journeyKey){tab('history');window.scrollTo(0,0);}journeyKey=newJourneyKey;$('tripPanel').classList.toggle('ft-journey-active',!!journey);const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
+ const journey=trips.find(t=>ACTIVE.includes(t.status));void syncNativePassengerTrip(journey).catch(()=>{});const newJourneyKey=journey?journey.id+':'+journey.status:'';if(newJourneyKey&&newJourneyKey!==journeyKey){tab('history');window.scrollTo(0,0);}journeyKey=newJourneyKey;$('tripPanel').classList.toggle('ft-journey-active',!!journey);const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
  await refreshTripTracking();
  const active=trips.some(x=>ACTIVE.includes(x.status));$('sendBtn').disabled=active||submittingTrip;
  if(active)message('tripMessage','Ya tienes una solicitud activa. Consulta su estado en Mis viajes.');
@@ -338,6 +340,7 @@ async function init(){
   return;
  }
  client.auth.onAuthStateChange((event,session)=>{
+  if(event==='TOKEN_REFRESHED'&&session){window.FastTripPassenger?.refresh(session.access_token);}
   if(event==='PASSWORD_RECOVERY'&&session){recovering=true;showPasswordSetup(session);}
   else if(event==='SIGNED_OUT'){passengerFlow.reset();currentUser=null;stopPolling();screen('access');}
  });

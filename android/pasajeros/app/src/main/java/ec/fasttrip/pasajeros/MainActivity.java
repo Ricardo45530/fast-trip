@@ -25,6 +25,13 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
  private static final String HOME="https://ricardo45530.github.io/fast-trip/pasajeros/?app=1.0.7";
  private WebView web;
+ private boolean foreground=false,notificationAsked=false;
+ private class TripBridge {
+  @android.webkit.JavascriptInterface public void start(String token,String key,String trip){runOnUiThread(()->{if(!foreground||web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl()))||token==null||token.length()>16384||key==null||key.length()>4096||trip==null||trip.length()!=36)return;try{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!notificationAsked){notificationAsked=true;requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},44);}Intent service=new Intent(MainActivity.this,PassengerTripService.class).setAction(PassengerTripService.START).putExtra("token",token).putExtra("apiKey",key).putExtra("tripId",trip);if(Build.VERSION.SDK_INT>=26)startForegroundService(service);else startService(service);}catch(Exception ignored){}});}
+  @android.webkit.JavascriptInterface public void refresh(String token){runOnUiThread(()->{if(PassengerTripService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384)try{startService(new Intent(MainActivity.this,PassengerTripService.class).setAction(PassengerTripService.REFRESH).putExtra("token",token));}catch(Exception ignored){}});}
+  @android.webkit.JavascriptInterface public boolean running(){return PassengerTripService.running();}
+  @android.webkit.JavascriptInterface public void stop(){runOnUiThread(()->stopService(new Intent(MainActivity.this,PassengerTripService.class)));}
+ }
  private android.webkit.ValueCallback<Uri[]> fileCallback;
  private GeolocationPermissions.Callback locationCallback;
  private String locationOrigin;
@@ -34,7 +41,7 @@ public class MainActivity extends Activity {
   super.onCreate(state);
   LauncherIconReceiver.refresh(this);
   getWindow().setStatusBarColor(0xff090b0d);getWindow().setNavigationBarColor(0xff090b0d);
-  web=new WebView(this);WebSettings settings=web.getSettings();
+  web=new WebView(this);web.addJavascriptInterface(new TripBridge(),"FastTripPassenger");WebSettings settings=web.getSettings();
   settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setGeolocationEnabled(true);
   settings.setAllowFileAccess(false);settings.setAllowContentAccess(true);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
   web.setWebViewClient(new WebViewClient(){
@@ -97,7 +104,7 @@ public class MainActivity extends Activity {
  private void handleBack(){
   web.evaluateJavascript("(function(){var d=document.getElementById('actionDialog');if(d&&d.open){d.close();return true;}if(typeof activeScreen!=='undefined' && activeScreen!=='welcome' && activeScreen!=='reset'){screen('welcome');return true;}return false;})()",result->{if(!"true".equals(result)){if(web.canGoBack())web.goBack();else finish();}});
  }
- @Override protected void onResume(){super.onResume();DirectUpdates.resume(this);if(web!=null)web.evaluateJavascript("if(typeof currentUser!=='undefined' && currentUser && typeof loadTrips==='function')loadTrips();",null);}
- @Override protected void onPause(){DirectUpdates.pause();if(web!=null)web.evaluateJavascript("if(typeof passengerFlow!=='undefined')passengerFlow.stopCamera();",null);super.onPause();}
+ @Override protected void onResume(){super.onResume();foreground=true;ec.fasttrip.background.TripMonitor.foreground=true;DirectUpdates.resume(this);if(web!=null)web.evaluateJavascript("if(typeof currentUser!=='undefined' && currentUser && typeof loadTrips==='function')loadTrips();",null);}
+ @Override protected void onPause(){foreground=false;ec.fasttrip.background.TripMonitor.foreground=false;DirectUpdates.pause();if(web!=null)web.evaluateJavascript("if(typeof passengerFlow!=='undefined')passengerFlow.stopCamera();",null);super.onPause();}
  @Override protected void onDestroy(){if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(cameraRequest!=null)cameraRequest.deny();if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null){web.stopLoading();web.destroy();}super.onDestroy();}
 }
