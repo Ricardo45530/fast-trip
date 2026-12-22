@@ -1,5 +1,11 @@
 // FAST TRIP: signed inbound WhatsApp messages and deterministic DARO replies.
+export const PASSENGER_REGISTRATION_HELP = "¡Hola! Soy DARO de FAST TRIP. Te ayudo a completar tu registro como pasajero.\n\n1. Abre este enlace directo en Chrome o en el navegador de tu teléfono:\nhttps://ricardo45530.github.io/fast-trip/pasajeros/?registro=1\n2. Lee y acepta los términos y condiciones.\n3. Selecciona el tipo de registro y completa tus nombres y apellidos, número de cédula, teléfono, correo electrónico y dirección exacta.\n4. Toca «Tomar foto» o «Cargar archivo de foto». Revisa tu selfie y aprueba su envío. Si te solicita permiso de cámara, pulsa Permitir. Si adjuntas documentos de identidad, usa los formatos indicados en el formulario.\n5. Pulsa «Enviar solicitud». Debe aparecer «Solicitud recibida por Administración» con una referencia.\n6. Espera la aprobación de Administración. Recibirás por WhatsApp las instrucciones para crear tu contraseña.\n\nSi no logras avanzar, indícanos el paso en el que te quedaste y el mensaje de error. No envíes tu cédula, contraseña ni fotografías por este chat.\n\nFAST TRIP · Lo hacemos diferente.";
+export function isPassengerRegistrationHelp(text) {
+  const v=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  return /(?:ayuda|problema|no (?:puedo|logro|consigo))/.test(v)&&/(?:solicitud|registro|registrarme)/.test(v)&&/pasajer[oa]s?/.test(v);
+}
 export function replyFor(text) {
+  if(isPassengerRegistrationHelp(text)) return PASSENGER_REGISTRATION_HELP;
   const value = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const option = value.match(/^(?:opcion\s*)?([1-5])\s*[.)]?$/)?.[1];
   if (option === "5" || /adolescente|representante|padre|madre|tutor/.test(value)) return "REGISTRO DE ADOLESCENTES · PADRES Y REPRESENTANTES\n\nEste registro debe gestionarse con el padre, madre o representante legal. Si eres adolescente, pide a tu representante que se comunique con DARO para acompañar tu registro.\n\nPara iniciar, el representante debe indicar:\n• Su nombre completo y si es padre, madre o representante legal.\n• Nombre completo del adolescente.\n• Teléfono del adolescente.\n• Teléfono de WhatsApp del representante.\n\nAdministración indicará cómo completar los datos y verificar la identidad y representación. El registro no se aprueba automáticamente.\n\nInstala FAST TRIP Pasajeros desde nuestra página:\nhttps://ricardo45530.github.io/fast-trip/pasajeros/\nAbre el enlace en Chrome desde Android y toca «Instalar FAST TRIP Pasajeros».\n\nPARA CADA VIAJE:\n1. El adolescente solicita el traslado, con origen y destino.\n2. El padre, madre o representante autoriza ESE viaje por WhatsApp desde su número registrado.\n3. Administración verifica esa autorización antes de confirmar. La aprobación administrativa no sustituye la autorización del representante.\n4. El representante debe recibir por WhatsApp el nombre del conductor, vehículo, placa y enlace GPS de seguimiento en tiempo real.\n\nLa aceptación de términos y el registro no autorizan viajes futuros: se necesita una autorización nueva para cada viaje. Este chat no confirma ni asigna el traslado.";
@@ -22,6 +28,8 @@ export function audienceFor(text) {
   return null;
 }
 export async function conversationReply(db, text, message) {
+  // Public procedural help; does not record acceptance or create a passenger account.
+  if(isPassengerRegistrationHelp(text)) return PASSENGER_REGISTRATION_HELP;
   const value=normalizeReply(text);
   const authorization=value.match(/^autorizo\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/);
   if(authorization){

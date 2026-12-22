@@ -2,16 +2,17 @@
 const passengerFlow=(()=>{
  const el=id=>document.getElementById(id);
  let stream=null,selfie='',photoConsent=null,preferences=null,preferencesUser=null,sessionStarted=0,expiryTimer=null,latestNotice=null,weather=null,weatherLoaded=0,weatherAudioUrl=null,weatherLoading=null,weatherSpeech=null,destinationPoint=null;
- let screenLightEnabled=true,capturing=false;
+ let screenLightEnabled=true,capturing=false,preparingPhoto=false,submittingRegistration=false;
  const screenLight=document.createElement('div');screenLight.id='selfieScreenLight';screenLight.hidden=true;screenLight.setAttribute('aria-hidden','true');screenLight.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;pointer-events:none';document.body.append(screenLight);
  const lightToggle=document.createElement('button');lightToggle.id='selfieLightToggle';lightToggle.type='button';lightToggle.className='outline';lightToggle.textContent='Luz para selfie: activada';lightToggle.setAttribute('aria-pressed','true');el('takePhoto').after(lightToggle);
  lightToggle.onclick=()=>{screenLightEnabled=!screenLightEnabled;lightToggle.setAttribute('aria-pressed',String(screenLightEnabled));lightToggle.textContent='Luz para selfie: '+(screenLightEnabled?'activada':'desactivada');};
  const playedAudio=new Audio();
  const storage={get(key,fallback=null){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}},set(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}};
  const phone=value=>{let n=String(value||'').replace(/[\s()+.-]/g,'');if(/^09\d{8}$/.test(n))n='593'+n.slice(1);if(!/^[1-9]\d{7,14}$/.test(n))throw new Error('Revisa los números. Usa 09xxxxxxxx para Ecuador o el código de país para otros destinos.');return n;};
+ function registrationNotice(text,focusId){message('registrationMessage',text);const status=el('registrationMessage');status.scrollIntoView?.({block:'center',behavior:'smooth'});if(focusId)el(focusId)?.focus?.({preventScroll:true});}
  function stopCamera(){screenLight.hidden=true;if(stream)for(const track of stream.getTracks())track.stop();stream=null;el('selfieCamera').srcObject=null;el('selfieCamera').classList.add('hidden');}
  async function takePhoto(){
-  if(capturing)return;
+  if(capturing||submittingRegistration||preparingPhoto)return;
   if(stream){
    const video=el('selfieCamera');if(!video.videoWidth){message('selfieStatus','La cámara todavía se está preparando. Intenta capturar de nuevo.');return;}
    capturing=true;el('takePhoto').disabled=true;lightToggle.disabled=true;const captureStream=stream;
@@ -21,34 +22,38 @@ const passengerFlow=(()=>{
    const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
    let quality=.85;do{selfie=canvas.toDataURL('image/jpeg',quality);quality-=.1;}while(selfie.length>200000&&quality>.3);
    stopCamera();if(selfie.length>200000){selfie='';message('selfieStatus','La foto es demasiado grande. Vuelve a tomarla.');return;}
-   photoConsent=null;el('selfiePreview').src=selfie;el('selfiePreview').classList.remove('hidden');el('approvePhoto').classList.remove('hidden');el('approvePhoto').disabled=false;el('approvePhoto').setAttribute('aria-pressed','false');el('approvePhoto').textContent='¿Apruebas enviar esta foto?';el('takePhoto').textContent='Volver a tomar foto';el('registrationSubmit').disabled=true;message('selfieStatus','Revisa la selfie. Todavía no se ha enviado.');return;
-   }catch(e){selfie='';photoConsent=null;stopCamera();el('registrationSubmit').disabled=true;message('selfieStatus','No se pudo capturar la selfie. Vuelve a tomarla.');}
+   photoConsent=null;el('selfiePreview').src=selfie;el('selfiePreview').classList.remove('hidden');el('approvePhoto').classList.remove('hidden');el('approvePhoto').disabled=false;el('approvePhoto').setAttribute('aria-pressed','false');el('approvePhoto').textContent='Aprobar esta foto para enviar';el('takePhoto').textContent='Volver a tomar foto';message('selfieStatus','Revisa la selfie. Todavía no se ha enviado.');return;
+   }catch(e){selfie='';photoConsent=null;stopCamera();message('selfieStatus','No se pudo capturar la selfie. Vuelve a tomarla.');}
    finally{screenLight.hidden=true;capturing=false;el('takePhoto').disabled=false;lightToggle.disabled=false;}
    return;
   }
   if(!navigator.mediaDevices?.getUserMedia){message('selfieStatus','Esta versión no permite abrir la cámara. Actualiza la app o abre el registro en tu navegador.');el('cameraBrowserFallback').classList.remove('hidden');return;}
   el('takePhoto').disabled=true;message('selfieStatus','Solicitando acceso a la cámara frontal…');
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:960}},audio:false});selfie='';photoConsent=null;el('selfiePreview').classList.add('hidden');el('approvePhoto').classList.add('hidden');el('registrationSubmit').disabled=true;el('selfieCamera').classList.remove('hidden');el('selfieCamera').srcObject=stream;await el('selfieCamera').play();el('takePhoto').textContent='Capturar selfie';message('selfieStatus','Mira a la cámara y pulsa «Capturar selfie».');}catch(e){stopCamera();message('selfieStatus','No se pudo abrir la cámara. Revisa el permiso o actualiza la app. También puedes abrir este registro en tu navegador.');el('cameraBrowserFallback').classList.remove('hidden');}finally{el('takePhoto').disabled=false;}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:960}},audio:false});selfie='';photoConsent=null;el('selfiePreview').classList.add('hidden');el('approvePhoto').classList.add('hidden');el('selfieCamera').classList.remove('hidden');el('selfieCamera').srcObject=stream;await el('selfieCamera').play();el('takePhoto').textContent='Capturar selfie';message('selfieStatus','Mira a la cámara y pulsa «Capturar selfie».');}catch(e){stopCamera();message('selfieStatus','No se pudo abrir la cámara. Revisa el permiso o actualiza la app. También puedes abrir este registro en tu navegador.');el('cameraBrowserFallback').classList.remove('hidden');}finally{el('takePhoto').disabled=false;}
  }
  el('takePhoto').onclick=takePhoto;
- const photoFile=document.createElement('input');photoFile.type='file';photoFile.accept='image/jpeg,image/png,image/webp';photoFile.hidden=true;photoFile.id='registrationPhotoFile';
+ const photoFile=document.createElement('input');photoFile.type='file';photoFile.accept='image/*';photoFile.hidden=true;photoFile.id='registrationPhotoFile';
  const fileButton=document.createElement('button');fileButton.type='button';fileButton.className='outline';fileButton.textContent='Cargar archivo de foto';el('takePhoto').after(photoFile,fileButton);
  fileButton.onclick=()=>photoFile.click();
- photoFile.onchange=async()=>{const f=photoFile.files?.[0];if(!f)return;stopCamera();selfie='';photoConsent=null;el('registrationSubmit').disabled=true;el('approvePhoto').classList.add('hidden');try{if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10*1024*1024)throw Error('Elige una imagen JPG, PNG o WEBP de hasta 10 MB.');const url=URL.createObjectURL(f);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);let quality=.85;do{selfie=canvas.toDataURL('image/jpeg',quality);quality-=.1;}while(selfie.length>200000&&quality>.2);}finally{URL.revokeObjectURL(url);}if(!/^data:image\/jpeg;base64,\/9j\//.test(selfie)||selfie.length>200000){selfie='';throw Error('No se pudo preparar la foto. Prueba otra imagen.');}el('selfiePreview').src=selfie;el('selfiePreview').classList.remove('hidden');const approve=el('approvePhoto');approve.classList.remove('hidden');approve.disabled=false;approve.textContent='¿Apruebas enviar esta foto?';approve.setAttribute('aria-pressed','false');message('selfieStatus','Revisa y aprueba tu foto.');}catch(e){message('selfieStatus',e.message);el('selfiePreview').classList.add('hidden');}finally{photoFile.value='';}};
- el('approvePhoto').onclick=()=>{if(!selfie)return;photoConsent=new Date().toISOString();el('approvePhoto').setAttribute('aria-pressed','true');el('approvePhoto').textContent='Foto aprobada para enviar ✓';el('approvePhoto').disabled=true;el('registrationSubmit').disabled=false;message('selfieStatus','Foto aprobada. Se adjuntará cuando envíes tu solicitud.');};
+ photoFile.onchange=async()=>{const f=photoFile.files?.[0];if(!f||submittingRegistration)return;preparingPhoto=true;stopCamera();selfie='';photoConsent=null;el('approvePhoto').classList.add('hidden');try{if((f.type&&!/^image\//.test(f.type))||f.size>25*1024*1024)throw Error('Elige una foto de hasta 25 MB. Si el formato no es compatible, usa Tomar foto.');const url=URL.createObjectURL(f);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);let quality=.85;do{selfie=canvas.toDataURL('image/jpeg',quality);quality-=.1;}while(selfie.length>200000&&quality>.2);}finally{URL.revokeObjectURL(url);}if(!/^data:image\/jpeg;base64,\/9j\//.test(selfie)||selfie.length>200000){selfie='';throw Error('No se pudo preparar la foto. Prueba otra imagen.');}el('selfiePreview').src=selfie;el('selfiePreview').classList.remove('hidden');const approve=el('approvePhoto');approve.classList.remove('hidden');approve.disabled=false;approve.textContent='Aprobar esta foto para enviar';approve.setAttribute('aria-pressed','false');message('selfieStatus','Revisa y aprueba tu foto.');}catch(e){message('selfieStatus',e.message);el('selfiePreview').classList.add('hidden');}finally{preparingPhoto=false;photoFile.value='';}};
+ el('approvePhoto').onclick=()=>{if(!selfie)return;photoConsent=new Date().toISOString();el('approvePhoto').setAttribute('aria-pressed','true');el('approvePhoto').textContent='Foto aprobada para enviar ✓';el('approvePhoto').disabled=true;message('selfieStatus','Foto aprobada. Se adjuntará cuando envíes tu solicitud.');};
  const registrationKind=el('registrationKind');
  registrationKind.onchange=()=>{
   const teen=registrationKind.value==='adolescent';el('guardianRegistration').classList.toggle('hidden',!teen);
   for(const id of ['guardianName','guardianPhone','guardianRegistrationConsent'])el(id).required=teen;
  };
  async function submitRegistration(event){
-  event.preventDefault();const form=event.currentTarget;if(!client)return message('registrationMessage','No se pudo conectar. Intenta nuevamente.');
-  if(!selfie||!photoConsent)return message('registrationMessage','Toma tu selfie y aprueba su envío antes de continuar.');
+  event.preventDefault();const form=event.currentTarget;if(submittingRegistration)return;if(!client)return registrationNotice('No se pudo conectar. Revisa tu conexión e intenta nuevamente.');
+  if(preparingPhoto||capturing)return registrationNotice('Espera a que termine de prepararse la foto.');
+  if(!selfie)return registrationNotice('Falta tu selfie. Pulsa Tomar foto o Cargar archivo de foto.','takePhoto');
+  if(!photoConsent)return registrationNotice('Falta confirmar la selfie. Pulsa Aprobar esta foto para enviar.','approvePhoto');
   const consent=passengerExperience.termsReceipt();if(!consent.acceptedAt||consent.version!=='2026-11-11'){message('termsMessage','Acepta los términos vigentes para completar el registro.');screen('terms');return;}
-  const btn=el('registrationSubmit');btn.disabled=true;message('registrationMessage','Enviando solicitud a Administración…');
+  const btn=el('registrationSubmit');submittingRegistration=true;btn.disabled=true;message('registrationMessage','Enviando solicitud a Administración…');
   try{
    const f=new FormData(form),payload={};for(const k of ['full_name','national_id','phone','email','address'])payload[k]=String(f.get(k)||'').trim();
    if(payload.full_name.split(/\s+/).length<2)throw new Error('Escribe tus nombres y apellidos completos.');
+   if(payload.national_id.length<6)throw new Error('Revisa el número de cédula: debe tener al menos 6 caracteres.');
+   if(payload.address.length<8)throw new Error('Completa tu dirección exacta con al menos 8 caracteres.');
    payload.phone=phone(payload.phone);payload.registration_kind=el('registrationKind').value;
    if(payload.registration_kind==='adolescent'){
     payload.guardian_name=el('guardianName').value.trim();payload.guardian_phone=phone(el('guardianPhone').value);payload.guardian_relationship=el('guardianRelationship').value;
@@ -59,8 +64,13 @@ const passengerFlow=(()=>{
    payload.email=payload.email.toLowerCase();payload.city='Guayaquil';payload.selfie_data_url=selfie;payload.terms_version=consent.version;payload.terms_accepted_at=consent.acceptedAt;payload.photo_approved_at=photoConsent;
    for(const [id,key] of [['idFrontDoc','id_front_document'],['idBackDoc','id_back_document']]){
     const file=el(id)?.files?.[0];if(!file)continue;
-    if(!['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type)||file.size>1048576||file.size===0)throw new Error('Cada documento debe ser PDF, JPG, PNG o WEBP de hasta 1 MB.');
-    payload[key]=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('No se pudo leer el documento.'));reader.readAsDataURL(file);});
+    const label=id==='idFrontDoc'?'Cédula anverso':'Cédula reverso';
+    if(file.size===0)throw new Error(label+': el archivo está vacío.');
+    if(file.type.startsWith('image/')&&file.size<=25*1024*1024){
+      const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const g=canvas.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(img,0,0,canvas.width,canvas.height);let data='',quality=.9;do{data=canvas.toDataURL('image/jpeg',quality);quality-=.1;}while(data.length>1398200&&quality>.3);if(data.length>1398200||!data.startsWith('data:image/jpeg;base64,'))throw Error('Foto demasiado grande');payload[key]=data;}catch{throw Error(label+': no se pudo preparar la imagen. Usa una foto JPG clara o un PDF de hasta 1 MB.');}finally{URL.revokeObjectURL(url);}
+    }else if(file.type==='application/pdf'&&file.size<=1048576){
+      payload[key]=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('No se pudo leer '+label+'.'));reader.readAsDataURL(file);});
+    }else throw new Error(label+': adjunta una imagen de hasta 25 MB o un PDF de hasta 1 MB.');
    }
    // Retry the same in-memory submission with the same key, rather than creating duplicates.
    const signature=JSON.stringify(payload);if(submitRegistration.signature!==signature){submitRegistration.key=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));submitRegistration.signature=signature;}payload.request_key=submitRegistration.key;
@@ -70,7 +80,7 @@ const passengerFlow=(()=>{
    form.reset();registrationKind.onchange();selfie='';photoConsent=null;stopCamera();el('selfiePreview').removeAttribute('src');el('selfiePreview').classList.add('hidden');el('approvePhoto').classList.add('hidden');el('takePhoto').textContent='Tomar foto';
    const receipt=document.getElementById('registrationReceipt');if(receipt)receipt.textContent='Solicitud recibida por Administración. Referencia: '+payload.request_key.slice(-8).toUpperCase();screen('registrationPending');
    submitRegistration.signature=null;submitRegistration.key=null;
-  }catch(e){const detail=e.code==='23505'?'Ya existe una solicitud con esos datos o esta referencia. Consulta a Administración antes de repetirla.':e.code==='23514'?'Revisa los datos, los documentos y la fotografía.':e.code==='42501'?'El servidor rechazó la solicitud. Contacta a DARO.':e.message||errorText(e);message('registrationMessage','No se confirmó el envío: '+detail);}finally{btn.disabled=!photoConsent;}
+  }catch(e){const detail=e.code==='23505'?'Ya existe una solicitud con esos datos o esta referencia. Consulta a Administración antes de repetirla.':e.code==='23514'?'Revisa los datos, los documentos y la fotografía.':e.code==='42501'?'El servidor rechazó la solicitud. Contacta a DARO.':e.message||errorText(e);registrationNotice('No se confirmó el envío: '+detail);}finally{submittingRegistration=false;btn.disabled=false;}
  }
  function contactPayload(prefix){const result={},numbers=[];for(let i=1;i<=3;i++){result['contact_'+i+'_name']=el(prefix+i+'Name').value.trim();const n=phone(el(prefix+i+'Phone').value);if(numbers.includes(n))throw new Error('Registra tres números de contacto diferentes.');numbers.push(n);result['contact_'+i+'_phone']=n;}return result;}
  function fillContacts(prefix){for(let i=1;i<=3;i++){el(prefix+i+'Name').value=preferences?.['contact_'+i+'_name']||'';el(prefix+i+'Phone').value=preferences?.['contact_'+i+'_phone']||'';}}
