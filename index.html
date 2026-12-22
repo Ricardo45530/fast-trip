@@ -125,7 +125,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <p class="note">Aquí aparecen las solicitudes enviadas desde la app de Pasajero con nombre y celular.</p>
 <p id="passengerPlayTestFeedback" class="message" role="status"></p>
 <fieldset id="passengerPlayTestActions" class="play-test-requests" aria-label="Solicitudes de pasajero de prueba"><button id="passengerPlayTestRefresh" class="secondary" type="button">Actualizar solicitudes de prueba</button><div id="passengerPlayTestRequests"></div></fieldset>
-</section><details id="regularPassengerApplications" open><summary>Solicitudes del servicio habitual</summary><p class="note">Estas solicitudes se enviaron por el registro habitual. Para participar en la prueba, el pasajero adulto puede enviar su nombre y celular desde la app.</p><h3>Solicitudes de registro de pasajeros</h3><p id="passengerRequestCount" class="message" role="status"></p><button id="refreshPassengerRequests" type="button">Actualizar solicitudes</button><div id="listaSolicitudesPasajeros"></div></details><h3>Autorizaciones de adolescentes por viaje</h3><button id="refreshTeenRequests">Actualizar autorizaciones</button><div id="teenRequestsAdmin"></div><h3>Cuentas de pasajeros</h3><button type="button" id="openPassengerGallery">📷 Ver fotos de pasajeros aprobados</button><div id="listaPasajeros"></div></div>
+</section><details id="regularPassengerApplications" open><summary>Solicitudes del servicio habitual</summary><p class="note">Estas solicitudes se enviaron por el registro habitual. Para participar en la prueba, el pasajero adulto puede enviar su nombre y celular desde la app.</p><h3>Solicitudes de registro de pasajeros</h3><p id="passengerRequestCount" class="message" role="status"></p><button id="refreshPassengerRequests" type="button">Actualizar solicitudes</button><div id="listaSolicitudesPasajeros"></div></details><h3>Autorizaciones de adolescentes por viaje</h3><button id="refreshTeenRequests" type="button">Actualizar autorizaciones</button><p id="teenRefreshStatus" class="message" role="status" aria-live="polite"></p><div id="teenRequestsAdmin"></div><h3>Cuentas de pasajeros</h3><button type="button" id="openPassengerGallery">📷 Ver fotos de pasajeros aprobados</button><div id="listaPasajeros"></div></div>
 <div id="section-fotospasajeros" class="panel hidden"><h3>Fotos corporativas de pasajeros</h3><p class="note">Solo pasajeros aprobados. Las selfies originales de seguridad permanecen privadas.</p><button id="refreshPassengerGallery" type="button">Actualizar fotografías</button><p id="passengerGalleryStatus" class="message" role="status"></p><div id="passengerGallery" class="grid"></div></div>
 <div id="section-conductores" class="panel hidden"><section id="driverPlayTest" class="play-test-inline hidden">
 <h3>Conductores de prueba</h3>
@@ -258,7 +258,36 @@ async function renderPassengerRequests(){
   }
  }catch(error){root.textContent='No se pudieron consultar las solicitudes: '+errorText(error);$('passengerRequestCount').textContent='No se pudo actualizar la lista.';}
 }
-async function renderTeenRequests(){const root=$('teenRequestsAdmin');try{const rows=await list('adolescent_trip_requests','id,passenger_id,origin_text,destination_text,teen_phone,guardian_phone,guardian_authorized,status,authorization_expires_at,authorization_message_id',100);root.replaceChildren();const active=rows.filter(r=>['awaiting_guardian','authorized'].includes(r.status)&&Date.parse(r.authorization_expires_at)>Date.now());if(!active.length)root.textContent='No hay autorizaciones pendientes.';for(const r of active){const row=entry(root,['Referencia: '+r.id,r.origin_text+' → '+r.destination_text,'Adolescente: '+r.teen_phone,'Representante: '+r.guardian_phone,r.guardian_authorized?'Autorización recibida por WhatsApp; verifica antes de confirmar.':'Sin autorización del representante.']);if(r.guardian_authorized&&r.authorization_message_id)action(row,'Verificar autorización y solicitar conductor',async()=>{if(!confirm('¿Verificaste la autorización del representante para ESTE origen y destino? Se enviará la solicitud a conductores.'))return;const result=await client.rpc('admin_confirm_adolescent_trip',{p_request_id:r.id});if(result.error)throw result.error;await renderTeenRequests();say('adminMessage','Autorización verificada. Viaje enviado a despacho.');});}}catch(e){root.textContent='No se pudo consultar autorizaciones: '+errorText(e);}}
+let teenRefresh=null;
+function renderTeenRequests(){
+ if(teenRefresh)return teenRefresh;
+ const root=$('teenRequestsAdmin'),btn=$('refreshTeenRequests'),status=$('teenRefreshStatus');
+ btn.disabled=true;btn.textContent='Actualizando autorizaciones…';
+ status.textContent='Consultando autorizaciones de adolescentes…';
+ teenRefresh=(async()=>{
+  try{
+   await requireAdmin();
+   const {data,error}=await client.from('adolescent_trip_requests').select('id,passenger_id,origin_text,destination_text,teen_phone,guardian_phone,guardian_authorized,status,authorization_expires_at,authorization_message_id').in('status',['awaiting_guardian','authorized']).gt('authorization_expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100);
+   if(error)throw error;
+   const active=(data||[]).filter(r=>['awaiting_guardian','authorized'].includes(r.status)&&Date.parse(r.authorization_expires_at)>Date.now());
+   root.replaceChildren();
+   if(!active.length)root.textContent='No hay autorizaciones de viajes de adolescentes pendientes.';
+   for(const r of active){
+    const row=entry(root,['Referencia: '+r.id,r.origin_text+' → '+r.destination_text,'Adolescente: '+r.teen_phone,'Representante: '+r.guardian_phone,r.guardian_authorized?'Autorización recibida por WhatsApp; verifica antes de confirmar.':'Sin autorización del representante.']);
+    if(r.status==='authorized'&&r.guardian_authorized&&r.authorization_message_id)action(row,'Verificar autorización y solicitar conductor',async()=>{
+     if(!confirm('¿Verificaste la autorización del representante para ESTE origen y destino? Se enviará la solicitud a conductores.'))return;
+     const result=await client.rpc('admin_confirm_adolescent_trip',{p_request_id:r.id});
+     if(result.error)throw result.error;
+     await renderTeenRequests();
+     say('adminMessage','Autorización verificada. Viaje enviado a despacho.');
+    });
+   }
+   status.textContent='Actualizado a las '+new Date().toLocaleTimeString('es-EC',{timeZone:'America/Guayaquil',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+active.length+' pendiente(s).';
+  }catch(e){root.textContent='No se pudieron consultar las autorizaciones. Vuelve a intentarlo.';status.textContent='Error de actualización: '+errorText(e);}
+  finally{btn.disabled=false;btn.textContent='Actualizar autorizaciones';teenRefresh=null;}
+ })();
+ return teenRefresh;
+}
  $('refreshTeenRequests').onclick=renderTeenRequests;
  $('refreshPassengerRequests').onclick=async()=>{await refreshPlayTest();await renderPassengerRequests();await renderTeenRequests();await renderProfiles('passenger');};
 
@@ -1007,7 +1036,7 @@ function startAdminLiveMap(){
 }
 $('ftAdminTripSelect').onchange=()=>{ftAdminRevision++;ftAdminBusy=false;ftAdminMap?.clear();void renderAdminLiveTrips();};
 $('ftAdminTripRefresh').onclick=()=>void renderAdminLiveTrips();
-const renderers={viajesvivos:startAdminLiveMap,radio:()=>window.ftRadioAdmin?.poll(),pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderProfiles('passenger')]),fotospasajeros:renderPassengerGallery,conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
+const renderers={viajesvivos:startAdminLiveMap,radio:()=>window.ftRadioAdmin?.poll(),pruebas:()=>refreshPlayTest(),sugerencias:renderSuggestions,pasajeros:async()=>Promise.all([refreshPlayTest(),renderPassengerRequests(),renderTeenRequests(),renderProfiles('passenger')]),fotospasajeros:renderPassengerGallery,conductores:async()=>Promise.all([refreshPlayTest(),renderProfiles('driver')]),vehiculos:renderVehicles,cambiosunidad:renderVehicleChanges,reservasqrz:renderReservedQrzes,reservas:renderTrips,documentos:renderDocuments,pagos:renderPayments,mensajes:renderWaOutbox,videollamadas:clearVideoSupportResults,cancelaciones:()=>renderCancellations(),seguridad:renderSecurity};
 async function section(name){if(!(await admin())){say('adminMessage','Acceso no autorizado.');return;}if(activeSection==='viajesvivos'&&name!=='viajesvivos')stopAdminLiveMap();if(activeSection==='radio'&&name!=='radio')window.ftRadioAdmin?.cancelRecording();for(const s of Object.keys(renderers))hide('section-'+s);show('section-'+name);activeSection=name;for(const button of document.querySelectorAll('[data-section]')){if(button.dataset.section===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}await renderers[name]();}
 function showAvailability(available){say('driverStatus','Estado: '+(available?'Conectado':'Desconectado'));$('btnConectar').disabled=available;$('btnDesconectar').disabled=!available;}
 const adminWelcome = $('adminWelcome');
