@@ -17,6 +17,13 @@ public class JourneyLocationService extends Service implements LocationListener 
  public static final String START="ec.fasttrip.conductor.LOCATION_START", STOP="ec.fasttrip.conductor.LOCATION_STOP", REFRESH="ec.fasttrip.conductor.LOCATION_REFRESH";
  private static final String CHANNEL="fasttrip_journey_location";
  private static volatile boolean running=false,pausedByUser=false;
+ private static volatile JourneyRadio radio;
+ public static final String RADIO_CONNECT="ec.fasttrip.conductor.RADIO_CONNECT", RADIO_STOP="ec.fasttrip.conductor.RADIO_STOP";
+ public static boolean radioRunning(){JourneyRadio r=radio;return r!=null&&r.running();}
+ public static String radioIdentity(){JourneyRadio r=radio;return r==null?"":r.identity();}
+ public static boolean radioReady(){JourneyRadio r=radio;return r!=null&&r.ready();}
+ public static void radioTalking(boolean active){JourneyRadio r=radio;if(r!=null)r.talking(active);}
+ private void stopRadio(){JourneyRadio r=radio;radio=null;if(r!=null)r.stop();}
  public static boolean pausedByUser(){return pausedByUser;}
  public static void clearManualPause(){pausedByUser=false;}
  public static boolean running(){return running;}
@@ -29,10 +36,12 @@ public class JourneyLocationService extends Service implements LocationListener 
  @Override public IBinder onBind(Intent intent){return null;}
  @Override public int onStartCommand(Intent intent,int flags,int id){
   if(intent==null||STOP.equals(intent.getAction())){if(intent!=null)pausedByUser=true;stopSelf();return START_NOT_STICKY;}
-  if(REFRESH.equals(intent.getAction())){if(running){token=intent.getStringExtra("token");if(monitor!=null)monitor.refresh(token);}else stopSelf();return START_NOT_STICKY;}
+  if(RADIO_STOP.equals(intent.getAction())){stopRadio();return START_NOT_STICKY;}
+  if(RADIO_CONNECT.equals(intent.getAction())){String id=intent.getStringExtra("radioToken");if(running&&token!=null&&apiKey!=null&&id!=null&&id.matches("[0-9a-f-]{36}")){if(radio==null||!radio.matches(id)){stopRadio();radio=new JourneyRadio(token,apiKey,id);radio.start();}else radio.refresh(token);}return START_NOT_STICKY;}
+  if(REFRESH.equals(intent.getAction())){if(running){token=intent.getStringExtra("token");if(monitor!=null)monitor.refresh(token);if(radio!=null)radio.refresh(token);}else stopSelf();return START_NOT_STICKY;}
   token=intent.getStringExtra("token");apiKey=intent.getStringExtra("apiKey");
   if(token==null||apiKey==null){stopSelf();return START_NOT_STICKY;}
-  if(running){if(monitor!=null)monitor.refresh(token);return START_NOT_STICKY;}
+  if(running){if(monitor!=null)monitor.refresh(token);if(radio!=null)radio.refresh(token);return START_NOT_STICKY;}
   if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY;}
   try{
    NotificationManager nm=getSystemService(NotificationManager.class);
@@ -41,8 +50,8 @@ public class JourneyLocationService extends Service implements LocationListener 
    PendingIntent stop=PendingIntent.getService(this,71,new Intent(this,JourneyLocationService.class).setAction(STOP),pendingFlags);
    PendingIntent open=PendingIntent.getActivity(this,72,new Intent(this,MainActivity.class),pendingFlags);
    Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-   b.setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("FAST TRIP · GPS de jornada").setContentText("Compartiendo ubicación durante tu jornada.").setOngoing(true).setContentIntent(open).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Detener GPS",stop);
-   if(Build.VERSION.SDK_INT>=29)startForeground(104,b.build(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);else startForeground(104,b.build());
+   b.setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("FAST TRIP · GPS de jornada").setContentText("GPS, avisos y radio durante tu jornada.").setOngoing(true).setContentIntent(open).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Detener GPS",stop);
+   if(Build.VERSION.SDK_INT>=29)startForeground(104,b.build(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION|android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);else startForeground(104,b.build());
    manager=(LocationManager)getSystemService(LOCATION_SERVICE);
    boolean fine=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
    boolean any=false;
@@ -75,5 +84,5 @@ public class JourneyLocationService extends Service implements LocationListener 
  @Override public void onProviderEnabled(String p){}
  @Override public void onProviderDisabled(String p){}
  @Override public void onStatusChanged(String p,int s,Bundle e){}
- @Override public void onDestroy(){running=false;token=null;apiKey=null;if(manager!=null)manager.removeUpdates(this);network.shutdownNow();if(monitor!=null)monitor.stop();stopForeground(true);super.onDestroy();}
+ @Override public void onDestroy(){running=false;stopRadio();token=null;apiKey=null;if(manager!=null)manager.removeUpdates(this);network.shutdownNow();if(monitor!=null)monitor.stop();stopForeground(true);super.onDestroy();}
 }

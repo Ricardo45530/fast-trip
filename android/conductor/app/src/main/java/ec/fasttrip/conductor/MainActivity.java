@@ -37,6 +37,12 @@ public class MainActivity extends Activity {
   });}
   @android.webkit.JavascriptInterface public void refresh(String token){runOnUiThread(()->{if(JourneyLocationService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384){try{startService(new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.REFRESH).putExtra("token",token));}catch(Exception ignored){}}});}
   @android.webkit.JavascriptInterface public boolean running(){return JourneyLocationService.running();}
+  @android.webkit.JavascriptInterface public boolean radioRunning(){return JourneyLocationService.radioRunning();}
+  @android.webkit.JavascriptInterface public String radioIdentity(){return JourneyLocationService.radioIdentity();}
+  @android.webkit.JavascriptInterface public boolean radioReady(){return JourneyLocationService.radioReady();}
+  @android.webkit.JavascriptInterface public void radioConnect(String id){runOnUiThread(()->{if(JourneyLocationService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&id!=null&&id.matches("[0-9a-f-]{36}")){try{startService(new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.RADIO_CONNECT).putExtra("radioToken",id));}catch(Exception ignored){}}});}
+  @android.webkit.JavascriptInterface public void radioTalking(boolean active){runOnUiThread(()->{if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))JourneyLocationService.radioTalking(active);});}
+  @android.webkit.JavascriptInterface public void radioStop(){runOnUiThread(()->{if(JourneyLocationService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))try{startService(new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.RADIO_STOP));}catch(Exception ignored){}});}
   @android.webkit.JavascriptInterface public boolean pausedByUser(){return JourneyLocationService.pausedByUser();}
   @android.webkit.JavascriptInterface public void clearManualPause(){if(web!=null&&foreground)JourneyLocationService.clearManualPause();}
   @android.webkit.JavascriptInterface public void stop(){runOnUiThread(()->stopService(new Intent(MainActivity.this,JourneyLocationService.class)));}
@@ -154,7 +160,7 @@ public class MainActivity extends Activity {
  }
 
  @Override protected void onPause() {
-  foreground=false;ec.fasttrip.background.TripMonitor.foreground=false;DirectUpdates.pause();
+  foreground=false;ec.fasttrip.background.TripMonitor.foreground=false;JourneyLocationService.radioTalking(false);DirectUpdates.pause();
   if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))) web.evaluateJavascript("window.ftRadioDriver?.cancelRecording?.()",null);
   super.onPause();
  }

@@ -10,9 +10,16 @@ window.FTRadio=function mount({root,role,getClient,eligible}){
  if(role==='driver'){target.hidden=true;q('target').append(el('p','Canal: Administración'));}
  let token=null,authorized=false,pollBusy=false,lastPoll=0,pageClosed=false,checking=false,permissionVerified=false,issue='',wanted=false,talking=false,run=0,stream=null,source=null,processor=null,mute=null,ctx=null,soundOn=false,timer=null,turnId=null,seq=0,tx=[],rx=null,rxTimer=null,playAt=0;
  const peers=new Map(),playing=new Set();
+ const radioKey='ft.radio.live.token.'+role;let targetSignature='',selectedTarget='';
+ const native=()=>role==='driver'?window.FastTripLocation:null;
+ const nativeRunning=()=>{try{return !!native()?.radioRunning?.();}catch{return false;}};
+ const nativeReady=()=>{try{return !!native()?.radioReady?.();}catch{return false;}};
+ function storedToken(){try{const id=native()?.radioIdentity?.();if(/^[0-9a-f-]{36}$/.test(id||''))return id;const v=sessionStorage.getItem(radioKey);if(/^[0-9a-f-]{36}$/.test(v||''))return v;}catch{}return null;}
+ function rememberToken(v){try{if(v)sessionStorage.setItem(radioKey,v);else sessionStorage.removeItem(radioKey);}catch{}}
+ function nativeTalking(v){try{native()?.radioTalking?.(v);}catch{}}
  const RATE=8000,FRAME=1600;
  const can=()=>!pageClosed&&navigator.onLine&&eligible()&&!!getClient();
- const active=()=>authorized&&can()&&Date.now()-lastPoll<10000;
+ const active=()=>authorized&&can()&&Date.now()-lastPoll<(role==='admin'&&!wanted?75000:10000);
  const setStatus=t=>{status.textContent=t;};
  const choices=()=>[...peers.values()].filter(p=>p.ready&&(role==='driver'||target.value==='all'||target.value===p.id));
  function refresh(){
@@ -28,7 +35,7 @@ window.FTRadio=function mount({root,role,getClient,eligible}){
  function clearPlayback(){for(const b of playing){try{b.stop();}catch{}}playing.clear();playAt=0;rx=null;clearTimeout(rxTimer);incoming.textContent='';}
  function dropPeer(p){peers.delete(p.topic);p.ready=false;try{void getClient()?.removeChannel(p.channel);}catch{}if(rx?.topic===p.topic)clearPlayback();}
  function stop(notice='Canal libre'){
-  ++run;wanted=false;talking=false;clearTimeout(timer);timer=null;
+  ++run;wanted=false;talking=false;nativeTalking(false);clearTimeout(timer);timer=null;
   if(processor){processor.onaudioprocess=null;try{processor.disconnect();}catch{}processor=null;}
   if(source){try{source.disconnect();}catch{}source=null;}
   if(mute){try{mute.disconnect();}catch{}mute=null;}
@@ -36,16 +43,16 @@ window.FTRadio=function mount({root,role,getClient,eligible}){
   tx=[];turnId=null;refresh();if(notice)setStatus(notice);
  }
  function updateTargets(){
-  if(role!=='admin')return;const previous=target.value;target.replaceChildren();
+  if(role!=='admin')return;const list=[...peers.values()].filter(p=>p.ready).sort((a,b)=>a.label.localeCompare(b.label));const signature=JSON.stringify(list.map(p=>[p.id,p.label]));if(signature===targetSignature)return;targetSignature=signature;const previous=target.value||selectedTarget;target.replaceChildren();
   const blank=el('option','Selecciona destinatario');blank.value='';target.append(blank);
-  const list=[...peers.values()].filter(p=>p.ready);if(list.length){const all=el('option','Toda la flota conectada ('+list.length+')');all.value='all';target.append(all);}
+  if(list.length){const all=el('option','Toda la flota conectada ('+list.length+')');all.value='all';target.append(all);}
   for(const p of list){const o=el('option',p.label);o.value=p.id;target.append(o);}
-  if([...target.options].some(o=>o.value===previous))target.value=previous;
+  if([...target.options].some(o=>o.value===previous))target.value=previous;else target.value='';
  }
  function idleStatus(){if(!wanted&&!checking)setStatus(issue||(active()?choices().length?'Radio en vivo · canal disponible':peers.size?'Selecciona destinatario o espera conexión del canal':role==='driver'?'Esperando Administración':'Radio en vivo · esperando conductores':'Radio desconectada'));}
  function validTopic(s){return typeof s==='string'&&/^ft-radio-live:[0-9a-f-]{36}:[0-9a-f-]{36}$/.test(s);}
  function receive(peer,p){
-  if(!active()||!peer.ready||peers.get(peer.topic)!==peer||wanted||!soundOn||!ctx||ctx.state!=='running'||document.hidden)return;
+  if(!active()||!peer.ready||peers.get(peer.topic)!==peer||wanted||!soundOn||!ctx||ctx.state!=='running'||nativeReady())return;
   if(!p||typeof p.turn!=='string'||!/^[a-f0-9-]{36}$/.test(p.turn)||!Number.isSafeInteger(p.seq)||p.seq<0||p.seq>300||typeof p.data!=='string'||p.data.length!==4268)return;
   const now=Date.now(),priority=p.priority===true;
   if(rx&&now-rx.at<850&&(rx.topic!==peer.topic||rx.turn!==p.turn)){if(!priority||rx.priority)return;clearPlayback();}
@@ -80,18 +87,18 @@ window.FTRadio=function mount({root,role,getClient,eligible}){
  }
  async function rpc(op,key=token){if(!key||!getClient())return null;const r=await getClient().rpc('ft_radio_live_peers',{p_token:key,p_op:op});if(r.error)throw Error(r.error.message);return r.data;}
  async function close(){
-  const old=token;token=null;authorized=false;lastPoll=0;stop('Radio desconectada');clearPlayback();
+  const old=token;token=null;rememberToken(null);try{native()?.radioStop?.();}catch{}authorized=false;lastPoll=0;stop('Radio desconectada');clearPlayback();
   for(const p of [...peers.values()])dropPeer(p);updateTargets();refresh();permissionVerified=false;issue='';
   if(old)try{await rpc('close',old);}catch{}
  }
  async function poll(){
-  if(pollBusy)return;if(!can()){if(token)await close();return;}pollBusy=true;
+  if(pollBusy||pageClosed)return;if(!can()){if(token)await close();return;}pollBusy=true;
   try{
-   token??=crypto.randomUUID();const key=token,data=await rpc('poll',key);
+   if(!token){token=storedToken()||crypto.randomUUID();rememberToken(token);}const key=token,data=await rpc('poll',key);
    if(key!==token||!can())return;
    authorized=!!data?.active;lastPoll=authorized?Date.now():0;
    if(!authorized){stop('Radio no habilitada · verifica jornada o sesión');clearPlayback();for(const p of [...peers.values()])dropPeer(p);updateTargets();return;}
-   syncPeers(data.peers);idleStatus();
+   syncPeers(data.peers);if(role==='driver'){try{native()?.radioConnect?.(key);if(nativeReady())sound.textContent='Sonido habilitado · radio de jornada';else if(nativeRunning())sound.textContent='Radio de jornada · conectando';}catch{}}idleStatus();
   }catch(e){authorized=false;lastPoll=0;stop('Radio sin conexión · reintentando');clearPlayback();for(const p of [...peers.values()])dropPeer(p);updateTargets();}
   finally{pollBusy=false;refresh();}
  }
@@ -107,7 +114,7 @@ window.FTRadio=function mount({root,role,getClient,eligible}){
   if(!wanted||!talking||!active()||document.hidden){stop('Canal cerrado');return;}
   if(!tx.length||tx.some(p=>!p.ready||peers.get(p.topic)!==p)){stop('Canal desconectado');return;}
   let data='';for(let i=0;i<frame.length;i++){const v=frame[i];data+=String.fromCharCode(v&255,(v>>8)&255);}
-  const payload={turn:turnId,seq:seq++,priority:urgent.checked,data:btoa(data)};
+  const payload={turn:turnId,seq:seq++,priority:urgent.checked,sender:role,data:btoa(data)};
   for(const p of tx){
    try{void p.channel.send({type:'broadcast',event:'ft_voice',payload}).then(result=>{if(result!=='ok'&&wanted&&turnId===payload.turn)stop('Conexión de radio interrumpida');}).catch(()=>{if(wanted&&turnId===payload.turn)stop('Conexión de radio interrumpida');});}
    catch{stop('Conexión de radio interrumpida');return;}
@@ -117,7 +124,7 @@ window.FTRadio=function mount({root,role,getClient,eligible}){
   if(wanted||checking||!active()||document.hidden)return;
   tx=choices();if(!tx.length){setStatus('No hay destinatario conectado');return;}
   if(!navigator.mediaDevices?.getUserMedia){setStatus('Micrófono no disponible');return;}
-  wanted=true;const g=++run;mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();clearPlayback();
+  wanted=true;nativeTalking(true);const g=++run;mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();clearPlayback();
   try{
    await unlock();if(g!==run||!wanted)return;
    const input=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
@@ -139,11 +146,11 @@ window.FTRadio=function mount({root,role,getClient,eligible}){
   }catch(e){if(g!==run)return;issue=errText(e);stop(issue);}
  }
  mic.onclick=()=>{if(wanted)stop();else void start();};
- target.onchange=()=>{refresh();idleStatus();};
- addEventListener('pagehide',()=>{pageClosed=true;void close();});
+ target.onchange=()=>{selectedTarget=target.value;refresh();idleStatus();};
+ addEventListener('pagehide',()=>{stop('Micrófono cerrado');pageClosed=true;/* The native journey owns its lease; on reload reuse the same radio token. */if(nativeRunning()){clearPlayback();for(const p of [...peers.values()])dropPeer(p);}else if(role!=='admin')void close();});
  addEventListener('pageshow',()=>{pageClosed=false;void poll();});
- addEventListener('offline',()=>{void close();});addEventListener('online',()=>{void poll();});
- document.addEventListener('visibilitychange',()=>{if(document.hidden){stop('Micrófono cerrado');clearPlayback();}else void poll();});
+ addEventListener('offline',()=>{if(nativeRunning()){stop('Sin conexión web');clearPlayback();}else void close();});addEventListener('online',()=>{void poll();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(wanted)stop('Micrófono cerrado');}else void poll();});
  setInterval(()=>{if(wanted&&!active())stop('Canal interrumpido');void poll();},2500);
  void poll();
  return {poll,close,requestMicrophonePermission,cancelRecording:()=>{if(wanted)stop('Micrófono cerrado');}};
