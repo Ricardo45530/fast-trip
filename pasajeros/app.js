@@ -155,10 +155,36 @@ $('actionForm').onsubmit=async e=>{
 };
 $('actionClose').onclick=()=>$('actionDialog').close();
 $('actionText').addEventListener('input',()=>{if(action?.type==='cancel'&&$('actionText').value.trim().length>=5)$('actionSubmit').disabled=false;});
+let locationRequest=0;
 $('locateBtn').onclick=()=>{
- if(!navigator.geolocation){message('locationStatus','Tu dispositivo no permite compartir ubicación. Escribe la dirección.');return;}
- $('locateBtn').disabled=true;message('locationStatus','Solicitando permiso de ubicación…');
- navigator.geolocation.getCurrentPosition(p=>{pickup={lat:p.coords.latitude,lng:p.coords.longitude};passengerFlow.clearPickupSearch();message('locationStatus','Ubicación adjunta. Añade la dirección o una referencia para recogerte.');$('origin').focus();$('locateBtn').disabled=false;},()=>{pickup=null;message('locationStatus','No se pudo obtener ubicación. Escribe tu dirección de recogida.');$('locateBtn').disabled=false;},{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+ if(!navigator.geolocation){message('locationStatus','Este dispositivo no permite compartir ubicación. Escribe la dirección.');return;}
+ const request=++locationRequest,uid=currentUser?.id,btn=$('locateBtn');
+ pickup=null;passengerFlow.clearPickupSearch();
+ btn.disabled=true;btn.textContent='Obteniendo ubicación…';message('locationStatus','Buscando tu posición GPS. Permite el acceso a la ubicación si Android lo solicita.');
+ const finish=()=>{if(request===locationRequest){btn.disabled=false;btn.textContent='⌖ Usar mi ubicación actual';}};
+ const success=async p=>{
+  if(request!==locationRequest||currentUser?.id!==uid)return finish();
+  const coords=tripMaps.coordinates(p.coords.latitude,p.coords.longitude);
+  if(!coords){finish();message('locationStatus','La ubicación recibida no es válida. Intenta nuevamente.');return;}
+  pickup={...coords,accuracy:Number.isFinite(p.coords.accuracy)?Math.round(p.coords.accuracy):null};
+  passengerFlow.clearPickupSearch();
+  passengerFlow.showPickupGPS(pickup);
+  const accuracy=pickup.accuracy===null?'':' Precisión aproximada: '+pickup.accuracy+' m.';
+  message('locationStatus','GPS conectado · punto de recogida adjunto.'+accuracy+(pickup.accuracy>150?' La señal es poco precisa; verifica el punto en el mapa.':'')+' Confirma la dirección o añade una referencia.');
+  finish();
+  if(!$('origin').value.trim()){
+   const address=await passengerFlow.resolveGPSAddress(coords);
+   if(request===locationRequest&&currentUser?.id===uid&&pickup?.lat===coords.lat&&pickup?.lng===coords.lng&&address&&!$('origin').value.trim())$('origin').value=address;
+  }
+ };
+ const failure=e=>{
+  if(request!==locationRequest)return;
+  finish();
+  if(e?.code===1){message('locationStatus','Permiso de ubicación denegado. En Android: Ajustes → Aplicaciones → FAST TRIP Pasajeros → Permisos → Ubicación precisa.');return;}
+  if(e?.code===3){message('locationStatus','GPS tardando en responder. Activa Ubicación y vuelve a pulsar Usar mi ubicación actual.');return;}
+  message('locationStatus','No se pudo obtener la ubicación. Activa el GPS o escribe tu dirección de recogida.');
+ };
+ navigator.geolocation.getCurrentPosition(success,failure,{enableHighAccuracy:true,timeout:20000,maximumAge:0});
 };
 $('tripForm').addEventListener('invalid',e=>{const field=e.target;const names={origin:'dirección de recogida',destination:'destino',destinationReference:'referencia exacta de llegada',tripPet:'si llevas mascota',tripCargo:'si llevas carga',tripItemsDetail:'detalle de mascota o carga',tripPayment:'método de pago'};if(names[field.id])message('tripMessage','Falta completar: '+names[field.id]+'. La solicitud aún no se ha enviado.');},true);
 $('tripForm').onsubmit=async e=>{

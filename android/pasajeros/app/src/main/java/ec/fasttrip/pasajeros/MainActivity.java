@@ -26,7 +26,40 @@ public class MainActivity extends Activity {
  private static final String HOME="https://ricardo45530.github.io/fast-trip/pasajeros/?app=1.0.7";
  private WebView web;
  private boolean foreground=false,notificationAsked=false;
+ private final java.util.concurrent.ThreadPoolExecutor geocodeWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1),new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+ private boolean validGeocodeId(String id){return id!=null&&id.matches("[0-9a-f-]{36}");}
+ private void deliverGeocode(String id,org.json.JSONArray results){runOnUiThread(()->{if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))web.evaluateJavascript("window.ftNativeGeocodeResult?.("+org.json.JSONObject.quote(id)+","+results.toString()+")",null);});}
+ private org.json.JSONArray addresses(java.util.List<android.location.Address> values){
+  org.json.JSONArray result=new org.json.JSONArray();if(values==null)return result;
+  for(android.location.Address item:values){
+   try{
+    if(item==null||!item.hasLatitude()||!item.hasLongitude()||!"EC".equalsIgnoreCase(item.getCountryCode()))continue;
+    double lat=item.getLatitude(),lng=item.getLongitude();if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)continue;
+    String label=item.getMaxAddressLineIndex()>=0?item.getAddressLine(0):null;
+    String name=item.getFeatureName(),street=item.getThoroughfare();
+    if(label==null||label.trim().isEmpty())label=name;if(label==null||label.trim().isEmpty())continue;
+    result.put(new org.json.JSONObject().put("lat",lat).put("lng",lng).put("name",name==null?"":name).put("street",street==null?"":street).put("label",label));
+    if(result.length()>=5)break;
+   }catch(Exception ignored){}
+  }return result;
+ }
+ @SuppressWarnings("deprecation")
+ private void geocode(String id,String query,Double lat,Double lng){
+  if(!validGeocodeId(id)||!foreground||web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl())))return;
+  if(!android.location.Geocoder.isPresent()){deliverGeocode(id,new org.json.JSONArray());return;}
+  try{geocodeWorker.execute(()->{
+   try{android.location.Geocoder coder=new android.location.Geocoder(MainActivity.this,new java.util.Locale("es","EC"));
+    java.util.List<android.location.Address> values;
+    if(lat!=null&&lng!=null)values=coder.getFromLocation(lat,lng,1);
+    else values=coder.getFromLocationName(query+", Ecuador",5,-3.5,-81.5,-0.5,-78.0);
+    deliverGeocode(id,addresses(values));
+   }catch(Exception ignored){deliverGeocode(id,new org.json.JSONArray());}
+  });}catch(java.util.concurrent.RejectedExecutionException ignored){deliverGeocode(id,new org.json.JSONArray());}
+ }
  private class TripBridge {
+  @android.webkit.JavascriptInterface public void searchGeocode(String id,String query){if(query==null||query.trim().length()<3||query.length()>250)return;runOnUiThread(()->geocode(id,query.trim(),null,null));}
+  @android.webkit.JavascriptInterface public void reverseGeocode(String id,double lat,double lng){if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return;runOnUiThread(()->geocode(id,null,lat,lng));}
+
   @android.webkit.JavascriptInterface public void start(String token,String key,String trip){runOnUiThread(()->{if(!foreground||web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl()))||token==null||token.length()>16384||key==null||key.length()>4096||trip==null||trip.length()!=36)return;try{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!notificationAsked){notificationAsked=true;requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},44);}Intent service=new Intent(MainActivity.this,PassengerTripService.class).setAction(PassengerTripService.START).putExtra("token",token).putExtra("apiKey",key).putExtra("tripId",trip);if(Build.VERSION.SDK_INT>=26)startForegroundService(service);else startService(service);}catch(Exception ignored){}});}
   @android.webkit.JavascriptInterface public void refresh(String token){runOnUiThread(()->{if(PassengerTripService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&token!=null&&token.length()<16384)try{startService(new Intent(MainActivity.this,PassengerTripService.class).setAction(PassengerTripService.REFRESH).putExtra("token",token));}catch(Exception ignored){}});}
   @android.webkit.JavascriptInterface public boolean running(){return PassengerTripService.running();}
@@ -106,5 +139,5 @@ public class MainActivity extends Activity {
  }
  @Override protected void onResume(){super.onResume();foreground=true;ec.fasttrip.background.TripMonitor.foreground=true;DirectUpdates.resume(this);if(web!=null)web.evaluateJavascript("if(typeof currentUser!=='undefined' && currentUser && typeof loadTrips==='function')loadTrips();",null);}
  @Override protected void onPause(){foreground=false;ec.fasttrip.background.TripMonitor.foreground=false;DirectUpdates.pause();if(web!=null)web.evaluateJavascript("if(typeof passengerFlow!=='undefined')passengerFlow.stopCamera();",null);super.onPause();}
- @Override protected void onDestroy(){if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(cameraRequest!=null)cameraRequest.deny();if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null){web.stopLoading();web.destroy();}super.onDestroy();}
+ @Override protected void onDestroy(){geocodeWorker.shutdownNow();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(cameraRequest!=null)cameraRequest.deny();if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);if(web!=null){web.stopLoading();web.destroy();}super.onDestroy();}
 }

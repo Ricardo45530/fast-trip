@@ -251,7 +251,7 @@ const passengerFlow=(()=>{
   if(!window.L)return false;
   el('destinationMap').classList.remove('hidden');
   if(!destinationMap){
-   destinationMap=window.L.map('destinationMap').setView([-2.1962,-79.8862],13);
+   destinationMap=window.L.map('destinationMap').setView(pickup?[pickup.lat,pickup.lng]:[-2.1962,-79.8862],13);
    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(destinationMap);
    destinationMap.on('click',({latlng})=>setDestination(latlng,destinationText(),'Destino ajustado en el mapa.'));
   }
@@ -322,7 +322,22 @@ const passengerFlow=(()=>{
   label.setAttribute('translate','no');
   target.append(label);
  }
+ const nativeGeoPending=new Map();
+ window.ftNativeGeocodeResult=(id,results)=>{const pending=nativeGeoPending.get(id);if(!pending)return;nativeGeoPending.delete(id);clearTimeout(pending.timer);pending.resolve(Array.isArray(results)?results:[]);};
+ function nativeGeocode(query,point=null){
+  const bridge=window.FastTripPassenger;
+  if(!bridge||(point?typeof bridge.reverseGeocode!=='function':typeof bridge.searchGeocode!=='function'))return Promise.resolve([]);
+  return new Promise(resolve=>{
+   const id=crypto.randomUUID();
+   const timer=setTimeout(()=>{nativeGeoPending.delete(id);resolve([]);},8500);
+   nativeGeoPending.set(id,{resolve,timer});
+   try{if(point)bridge.reverseGeocode(id,point.lat,point.lng);else bridge.searchGeocode(id,query);}catch{clearTimeout(timer);nativeGeoPending.delete(id);resolve([]);}
+  });
+ }
+ async function resolveGPSAddress(point){const results=await nativeGeocode('',point);return results[0]?.label||'';}
  async function searchPlaces(text, field){
+  const native=await nativeGeocode(text);
+  if(native.length)return {provider:'android',results:native.filter(place=>tripMaps.coordinates(place.lat,place.lng)&&typeof place.label==='string')};
   const {data,error}=await client.functions.invoke('passenger-routing',{body:{action:'search_destination',query:text,field,google_maps:tripMaps.googleMapConfigured}});
   if(error||!Array.isArray(data?.results))throw new Error('Búsqueda no disponible');
   return {provider:data.provider,results:data.results.filter(place=>tripMaps.coordinates(place.lat,place.lng)&&typeof place.label==='string')};
@@ -346,11 +361,20 @@ const passengerFlow=(()=>{
   }
   addAttribution(target,places,provider);
  }
- let pickupSearch=null,pickupPlace=null;
+ let pickupSearch=null,pickupPlace=null,pickupMap=null,pickupPin=null,pickupAccuracy=null;
  const originInput=el('origin'),pickupResults=el('pickupResults');
+ function showPickupGPS(point){
+  const root=el('pickupMap');if(!root||!window.L)return;
+  root.classList.remove('hidden');
+  if(!pickupMap){pickupMap=window.L.map(root).setView([point.lat,point.lng],17);window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(pickupMap);}
+  if(pickupPin)pickupPin.setLatLng([point.lat,point.lng]);else pickupPin=window.L.marker([point.lat,point.lng]).addTo(pickupMap);
+  if(pickupAccuracy){pickupMap.removeLayer(pickupAccuracy);pickupAccuracy=null;}
+  if(Number.isFinite(point.accuracy)&&point.accuracy>0)pickupAccuracy=window.L.circle([point.lat,point.lng],{radius:point.accuracy,color:'#e6be5d',fillOpacity:.13}).addTo(pickupMap);
+  setTimeout(()=>{pickupMap.invalidateSize();pickupMap.setView([point.lat,point.lng],17);},0);
+ }
  function clearPickupSearch(){
   pickupSearch=null;pickupPlace=null;pickupResults.replaceChildren();
-  if(!pickup)message('locationStatus','');
+  if(!pickup){message('locationStatus','');el('pickupMap')?.classList.add('hidden');}
  }
  function findPickup(){
   const text=originInput.value.trim();
@@ -370,7 +394,7 @@ const passengerFlow=(()=>{
    try{
     const {results,provider}=await searchPlaces(text,'pickup');
     if(pickupSearch!==search||originInput.value.trim()!==text||pickup)return pickup;
-    const match=exactPlace(text,results);
+    const match=provider==='android'?null:exactPlace(text,results);
     if(match)return select(match,provider);
     renderPlaceOptions(pickupResults,results,provider,place=>select(place,provider));
     message('locationStatus',results.length?'Elige el lugar de recogida.':'No encontramos la recogida. Añade el sector o usa tu ubicación actual.');
@@ -396,7 +420,7 @@ const passengerFlow=(()=>{
    try{
     const {results,provider}=await searchPlaces(text,'destination');
     if(destinationSearch!==search||destinationText()!==text)return null;
-    const match=exactPlace(text,results);
+    const match=provider==='android'?null:exactPlace(text,results);
     const select=place=>{
      const point=setDestination(place,text,place.label,provider);point.label=place.label;
      addAttribution(destinationResults,[place],provider);
@@ -405,7 +429,8 @@ const passengerFlow=(()=>{
     if(match)return select(match);
     el('adjustDestination').classList.remove('hidden');
     if(!results.length){
-     message('destinationLookupStatus','No encontramos esa dirección. Añade el sector o la ciudad, o ubica el destino en el mapa.');
+     if(!tripMaps.googleMapConfigured)showDestinationMap();
+     message('destinationLookupStatus','No encontramos esa dirección. Toca el mapa para elegir el destino exacto o añade el sector.');
     }else{
      message('destinationLookupStatus',results.length===1?'¿Es este tu destino?':'Elige la dirección que corresponde a tu destino.');
      renderPlaceOptions(destinationResults,results,provider,select);
@@ -415,7 +440,8 @@ const passengerFlow=(()=>{
     if(destinationSearch!==search||destinationText()!==text)return null;
     destinationSearch=null;
     el('adjustDestination').classList.remove('hidden');
-    message('destinationLookupStatus','La búsqueda no está disponible. Intenta de nuevo o ubica el destino en el mapa.');
+    if(!tripMaps.googleMapConfigured)showDestinationMap();
+    message('destinationLookupStatus','El buscador no responde. Toca el mapa para elegir el destino exacto; tu ubicación GPS de recogida se conserva.');
     return null;
    }
   })();
@@ -433,6 +459,6 @@ const passengerFlow=(()=>{
   if(googleDestinationMarker)googleDestinationMarker.setMap(null);
   message('destinationLookupStatus','');
  }
- return {refreshEta,findDestination,clearDestination,findPickup,clearPickupSearch,submitRegistration,afterApprovedLogin,share,decorateTrip,processTrips,loggedIn,reset,stopCamera,loadWeather,phone};
+ return {showPickupGPS,resolveGPSAddress,refreshEta,findDestination,clearDestination,findPickup,clearPickupSearch,submitRegistration,afterApprovedLogin,share,decorateTrip,processTrips,loggedIn,reset,stopCamera,loadWeather,phone};
 })();
 
