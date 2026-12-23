@@ -62,16 +62,6 @@ const passengerFlow=(()=>{
     payload.guardian_registration_accepted_at=new Date().toISOString();
    }
    payload.email=payload.email.toLowerCase();payload.city='Guayaquil';payload.selfie_data_url=selfie;payload.terms_version=consent.version;payload.terms_accepted_at=consent.acceptedAt;payload.photo_approved_at=photoConsent;
-   for(const [id,key] of [['idFrontDoc','id_front_document'],['idBackDoc','id_back_document']]){
-    const file=el(id)?.files?.[0];if(!file)continue;
-    const label=id==='idFrontDoc'?'Cédula anverso':'Cédula reverso';
-    if(file.size===0)throw new Error(label+': el archivo está vacío.');
-    if(file.type.startsWith('image/')&&file.size<=25*1024*1024){
-      const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const g=canvas.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(img,0,0,canvas.width,canvas.height);let data='',quality=.9;do{data=canvas.toDataURL('image/jpeg',quality);quality-=.1;}while(data.length>1398200&&quality>.3);if(data.length>1398200||!data.startsWith('data:image/jpeg;base64,'))throw Error('Foto demasiado grande');payload[key]=data;}catch{throw Error(label+': no se pudo preparar la imagen. Usa una foto JPG clara o un PDF de hasta 1 MB.');}finally{URL.revokeObjectURL(url);}
-    }else if(file.type==='application/pdf'&&file.size<=1048576){
-      payload[key]=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('No se pudo leer '+label+'.'));reader.readAsDataURL(file);});
-    }else throw new Error(label+': adjunta una imagen de hasta 25 MB o un PDF de hasta 1 MB.');
-   }
    // Retry the same in-memory submission with the same key, rather than creating duplicates.
    const signature=JSON.stringify(payload);if(submitRegistration.signature!==signature){submitRegistration.key=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));submitRegistration.signature=signature;}payload.request_key=submitRegistration.key;
    const submissionClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'fasttrip.registration.anon',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
@@ -80,7 +70,7 @@ const passengerFlow=(()=>{
    form.reset();registrationKind.onchange();selfie='';photoConsent=null;stopCamera();el('selfiePreview').removeAttribute('src');el('selfiePreview').classList.add('hidden');el('approvePhoto').classList.add('hidden');el('takePhoto').textContent='Tomar foto';
    const receipt=document.getElementById('registrationReceipt');if(receipt)receipt.textContent='Solicitud recibida por Administración. Referencia: '+payload.request_key.slice(-8).toUpperCase();screen('registrationPending');
    submitRegistration.signature=null;submitRegistration.key=null;
-  }catch(e){const detail=e.code==='23505'?'Ya existe una solicitud con esos datos o esta referencia. Consulta a Administración antes de repetirla.':e.code==='23514'?'Revisa los datos, los documentos y la fotografía.':e.code==='42501'?'El servidor rechazó la solicitud. Contacta a DARO.':e.message||errorText(e);registrationNotice('No se confirmó el envío: '+detail);}finally{submittingRegistration=false;btn.disabled=false;}
+  }catch(e){const detail=e.code==='23505'?'Ya existe una solicitud con esos datos o esta referencia. Consulta a Administración antes de repetirla.':e.code==='23514'?'Revisa los datos y la selfie.':e.code==='42501'?'El servidor rechazó la solicitud. Contacta a DARO.':e.message||errorText(e);registrationNotice('No se confirmó el envío: '+detail);}finally{submittingRegistration=false;btn.disabled=false;}
  }
  function contactPayload(prefix){const result={},numbers=[];for(let i=1;i<=3;i++){result['contact_'+i+'_name']=el(prefix+i+'Name').value.trim();const n=phone(el(prefix+i+'Phone').value);if(numbers.includes(n))throw new Error('Registra tres números de contacto diferentes.');numbers.push(n);result['contact_'+i+'_phone']=n;}return result;}
  function fillContacts(prefix){for(let i=1;i<=3;i++){el(prefix+i+'Name').value=preferences?.['contact_'+i+'_name']||'';el(prefix+i+'Phone').value=preferences?.['contact_'+i+'_phone']||'';}}
