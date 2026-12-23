@@ -81,7 +81,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <div id="cancellationBanner" class="urgent hidden" role="status" aria-live="polite" style="border:2px solid #e55a54;border-radius:10px;padding:12px;margin:12px 0;text-align:left;background:#481c1c;color:white"><strong id="cancellationBannerText"></strong><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button id="openCancellationBanner" type="button">Ver solicitudes</button><button id="enableCancellationAudio" class="secondary" type="button">🔔 Activar sonido</button></div></div><div class="admin-layout">
 <nav class="admin-nav" aria-label="Menú de Administración">
 <button data-section="radio">🎙 FAST TRIP Radio</button>
-<button data-section="conductores">🚘 Conductores</button>
+<button data-section="conductores">🚘 Conductores <span id="driverAlertBadge" aria-live="polite"></span></button>
 <button data-section="pasajeros">👤 Pasajeros <span id="passengerAlertBadge"></span></button>
 <button data-section="vehiculos">🚙 Unidades</button>
 <button data-section="viajesvivos">📍 Viajes en vivo</button>
@@ -132,7 +132,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 <p class="note">Aquí aparecen las solicitudes enviadas desde la app de Conductor con nombre y celular.</p>
 <p id="driverPlayTestFeedback" class="message" role="status"></p>
 <fieldset id="driverPlayTestActions" class="play-test-requests" aria-label="Solicitudes de conductor de prueba"><button id="driverPlayTestRefresh" class="secondary" type="button">Actualizar solicitudes de prueba</button><div id="driverPlayTestRequests"></div></fieldset>
-</section><h3>Conductores</h3><p class="note">Consulta la selfie y las fotos frontal y posterior de cada unidad, incluso después de aprobar el perfil. La aprobación no sustituye la validación de pagos ni documentos.</p><div id="listaConductores"></div></div>
+</section><section class="card" aria-label="Solicitudes pendientes de conductores" style="border-color:#d7b45a"><h3>Solicitudes de conductores pendientes</h3><p id="driverRequestCount" class="message" role="status" aria-live="polite">Consultando solicitudes…</p><button id="refreshDriverRequests" type="button">Actualizar solicitudes</button><div id="listaSolicitudesConductores"></div></section><h3>Cuentas de conductores</h3><p class="note">Consulta la selfie y las fotos frontal y posterior de cada unidad, incluso después de aprobar el perfil. La aprobación no sustituye la validación de pagos ni documentos.</p><div id="listaConductores"></div></div>
 <div id="section-vehiculos" class="panel hidden"><h3>Vehículos</h3><p class="note">Ingreso: máximo 4 años de antigüedad y retiro automático al cumplir 6 años. Revisa los documentos y el respaldo privado antes de habilitar. Las fotos corporativas se generan automáticamente con la aprobación.</p><div id="listaVehiculos"></div></div>
 <div id="section-cambiosunidad" class="panel hidden"><h3>Solicitudes de cambio de unidad</h3><p class="note">Primero autoriza la actualización. Después revisa los nuevos datos y aprueba o rechaza. La aprobación documental NO reasigna automáticamente el número QRZ.</p><div id="listaCambiosUnidad"></div></div>
 <div id="section-reservasqrz" class="panel hidden"><h3>Códigos QRZ reservados</h3><p class="note">Después de dos años, solo Administración puede reincorporar al conductor original con su mismo QRZ, tras verificar la nueva unidad. El código nunca se asigna a terceros.</p><div id="listaReservasQRZ"></div></div>\n<div id="section-reservas" class="panel hidden"><h3>Reservas y viajes</h3><div id="listaReservas"></div></div>
@@ -597,15 +597,25 @@ async function renderPassengerGallery(){
 }
 $('refreshPassengerGallery').onclick=()=>renderPassengerGallery();
 $('openPassengerGallery').onclick=()=>section('fotospasajeros');
+let driverProfilesLoading=false,driverListSignature=null;
+function driverRequestSignature(rows){return rows.map(p=>p.id).sort().join('|');}
+function showDriverRequestCount(count){$('driverRequestCount').textContent='Pendientes de revisión: '+count;$('driverAlertBadge').textContent=count?'('+count+' pendientes)':'';}
+async function fetchDriverProfiles(statusPending){let q=client.from('profiles').select('id,full_name,phone,role,status,photo_url').eq('role','driver');q=statusPending?q.eq('status','pending'):q.neq('status','pending');const {data,error}=await q.order('id').limit(1000);if(error)throw error;return data||[];}
+async function pollDriverRequests(trial){if(!trial||driverProfilesLoading)return;const {data,error}=await client.from('profiles').select('id').eq('role','driver').eq('status','pending').limit(1000);if(error)return;const trialIds=new Set(trial.requests.map(p=>p.id));const rows=(data||[]).filter(p=>!trialIds.has(p.id));showDriverRequestCount(rows.length);if(activeSection==='conductores'&&driverListSignature!==driverRequestSignature(rows))await renderProfiles('driver');}
+$('refreshDriverRequests').onclick=async()=>{await refreshPlayTest();await renderProfiles('driver');};
 async function renderProfiles(role){
- const id=role==='driver'?'listaConductores':'listaPasajeros',root=$(id);root.textContent='Consultando...';
+ const isDriver=role==='driver',id=isDriver?'listaConductores':'listaPasajeros',root=$(id),pendingRoot=isDriver?$('listaSolicitudesConductores'):null;
+ if(isDriver&&driverProfilesLoading)return;
+ if(isDriver){driverProfilesLoading=true;$('refreshDriverRequests').disabled=true;pendingRoot.textContent='Consultando solicitudes…';}
+ root.textContent='Consultando...';
  try{
-  const [profiles,trial,units,ops]=await Promise.all([list('profiles',role==='driver'?'id,full_name,phone,role,status,photo_url':'id,full_name,phone,role,status'),managePlayTest(),role==='driver'?list('vehicles','id,driver_id,created_at,status,plate,unit_number',500):[],role==='driver'?client.from('ft_driver_operational_approvals').select('driver_id,enabled_at'):Promise.resolve({data:[]})]);
+  if(isDriver)await requireAdmin();
+  const [profiles,trial,units,ops]=await Promise.all([isDriver?Promise.all([fetchDriverProfiles(true),fetchDriverProfiles(false)]).then(([pending,others])=>[...pending,...others]):list('profiles','id,full_name,phone,role,status'),managePlayTest(),isDriver?list('vehicles','id,driver_id,created_at,status,plate,unit_number',500):[],isDriver?client.from('ft_driver_operational_approvals').select('driver_id,enabled_at'):Promise.resolve({data:[]})]);
   if(ops.error)throw ops.error;const operationalIds=new Set((ops.data||[]).map(x=>x.driver_id));
   const trialIds=new Set(trial.requests.map(request=>request.id));const rows=profiles.filter(x=>x.role===role&&!trialIds.has(x.id));
-  root.replaceChildren();if(!rows.length)root.textContent='No hay registros.';
+  root.replaceChildren();if(isDriver){const pending=rows.filter(p=>p.status==='pending');pendingRoot.replaceChildren();showDriverRequestCount(pending.length);driverListSignature=driverRequestSignature(pending);if(!pending.length)pendingRoot.textContent='No hay solicitudes de conductores pendientes.';if(!rows.some(p=>p.status!=='pending'))root.textContent='No hay otras cuentas registradas.';}else if(!rows.length)root.textContent='No hay registros.';
   for(const p of rows){
-   const r=entry(root,[p.full_name||'Sin nombre','Teléfono: '+(p.phone||'No registrado'),'Estado: '+(p.status||'Sin estado')]);
+   const r=entry(isDriver&&p.status==='pending'?pendingRoot:root,[p.full_name||'Sin nombre','Teléfono: '+(p.phone||'No registrado'),'Estado: '+(isDriver&&p.status==='pending'?'Pendiente de aprobación':p.status||'Sin estado')]);
    if(role==='driver'&&p.status==='approved'){
     if(operationalIds.has(p.id)){const enabled=document.createElement('button');enabled.type='button';enabled.disabled=true;enabled.textContent='✓ CONDUCTOR HABILITADO';enabled.style.cssText='opacity:1;background:#195c37;color:white;border:1px solid #5ab982;cursor:default';r.append(enabled);}
     else action(r,'HABILITAR CONDUCTOR',async()=>{if(!units.some(v=>v.driver_id===p.id&&v.status==='enabled'&&v.unit_number?.startsWith('QRZ')))throw new Error('Primero habilita la unidad QRZ del conductor.');if(!confirm('¿Habilitar a este conductor para operar FAST TRIP? Esta autorización inicial se realiza una sola vez. Se mantienen los controles de seguridad, teléfono y vigencia.'))return;await requireAdmin();const {error}=await client.from('ft_driver_operational_approvals').insert({driver_id:p.id});if(error&&error.code!=='23505')throw error;const result=await client.from('ft_driver_operational_approvals').select('driver_id,enabled_at').eq('driver_id',p.id).maybeSingle();if(result.error||!result.data)throw new Error('No se pudo confirmar la habilitación.');await renderProfiles('driver');});
@@ -642,7 +652,7 @@ async function renderProfiles(role){
    if(p.status==='suspended')action(r,'Rehabilitar',async()=>{if(role==='driver')await ensureDriverBrand(p,r);await updateProfile(p.id,role,p.status,'approved');});
    action(r,'🗑️ Eliminar',()=>deleteAccount(p.id,role,p.full_name||'usuario'),true);
   }
- }catch(e){root.textContent=errorText(e);}
+ }catch(e){root.textContent=errorText(e);if(isDriver){pendingRoot.textContent='No se pudieron consultar las solicitudes: '+errorText(e);$('driverRequestCount').textContent='No se pudo actualizar la lista.';driverListSignature=null;}}finally{if(isDriver){driverProfilesLoading=false;$('refreshDriverRequests').disabled=false;}}
 }
 async function renderVehicles(){
  const root=$('listaVehiculos');
@@ -1222,9 +1232,10 @@ async function pollEmergencies(){
 }
 function startAdminPolling(){
  if(poller!==null)return;
+ void refreshPlayTest().then(pollDriverRequests).catch(console.warn);
  void pollCancellations();cancellationPoller=setInterval(()=>{if(!document.hidden)void pollCancellations();},5000);
  void pollEmergencies();emergencyPoller=setInterval(()=>{if(!document.hidden)void pollEmergencies().catch(console.warn);},5000);
- poller=setInterval(async()=>{try{if(await admin()){void refreshPlayTest();const pending=await client.from('passenger_registration_requests').select('id',{count:'exact'}).eq('status','pending');if(!pending.error){const fresh=(pending.data||[]).some(r=>!previousPassengerRequests.has(r.id));previousPassengerRequests=new Set((pending.data||[]).map(r=>r.id));$('passengerAlertBadge').textContent=pending.count?'('+pending.count+' pendientes)':'';if(fresh)beep();}if(activeSection==='pasajeros'){await renderPassengerRequests();await renderTeenRequests();}void pollCancellations();}}catch(e){console.warn('Avisos:',e.message);}},20000);
+ poller=setInterval(async()=>{try{if(await admin()){const trial=await refreshPlayTest();void pollDriverRequests(trial).catch(console.warn);const pending=await client.from('passenger_registration_requests').select('id',{count:'exact'}).eq('status','pending');if(!pending.error){const fresh=(pending.data||[]).some(r=>!previousPassengerRequests.has(r.id));previousPassengerRequests=new Set((pending.data||[]).map(r=>r.id));$('passengerAlertBadge').textContent=pending.count?'('+pending.count+' pendientes)':'';if(fresh)beep();}if(activeSection==='pasajeros'){await renderPassengerRequests();await renderTeenRequests();}void pollCancellations();}}catch(e){console.warn('Avisos:',e.message);}},20000);
 }
 function stopAdminPolling(){
  stopAdminLiveMap();
@@ -1232,6 +1243,7 @@ function stopAdminPolling(){
  clearVideoSupportResults();
  clearInterval(poller);clearInterval(emergencyPoller);emergencyPoller=null;clearInterval(cancellationPoller);cancellationPoller=null;previousPending.clear();$('cancellationAlertBadge').textContent='';$('cancellationBanner').classList.add('hidden');
  poller=null;
+ driverListSignature=null;$('driverAlertBadge').textContent='';$('driverRequestCount').textContent='Consultando solicitudes…';$('listaSolicitudesConductores').replaceChildren();
  activeSection='';previousEmergency.clear();$('emergencyBadge').textContent='';
  playTestRevision++;
  playTestData=null;
