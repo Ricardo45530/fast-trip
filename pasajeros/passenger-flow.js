@@ -186,29 +186,29 @@ const passengerFlow=(()=>{
   if(!['accepted','in_progress'].includes(trip.status))return;
   try{
    if(!tripDetails.has(trip.id)){const r=await client.rpc('passenger_trip_details',{p_trip_id:trip.id});if(!r.error&&r.data)tripDetails.set(trip.id,r.data);}
-   const info=tripDetails.get(trip.id);if(info){const p=document.createElement('p');p.className='fine';p.textContent='Conductor: '+(info.driver_name||'Por confirmar')+' · Unidad: '+(info.unit_number||'Por confirmar')+' · Placa: '+(info.plate||'Por confirmar');card.append(p);}
+   const info=tripDetails.get(trip.id);if(!card.isConnected||currentUser?.id!==trip.passenger_id)return;if(info){const p=document.createElement('p');p.className='ft-driver-identity';for(const [label,value] of [['Conductor',info.driver_name],['Unidad',info.unit_number],['Placa',info.plate]]){const span=document.createElement('span');const strong=document.createElement('strong');strong.textContent=label+': ';span.append(strong,document.createTextNode(value||'Por confirmar'));p.append(span);}card.append(p);}
    if(trip.driver_id&&currentUser?.id===trip.passenger_id){
     const result=await client.from('ft_driver_brand_photos').select('image_data_url').eq('driver_id',trip.driver_id).maybeSingle();
     if(!card.isConnected||currentUser?.id!==trip.passenger_id)return;
     if(!result.error&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result.data?.image_data_url||'')){
-     const section=document.createElement('div');section.style.cssText='margin:12px 0';
-     const title=document.createElement('strong');title.textContent='Tu conductor FAST TRIP';section.append(title);
-     const img=document.createElement('img');img.src=result.data.image_data_url;img.alt='Retrato corporativo del conductor asignado';img.style.cssText='display:block;width:100%;max-width:260px;max-height:380px;object-fit:contain;border-radius:8px;margin:8px 0';section.append(img);
+     const section=document.createElement('section');section.className='ft-assignment-photo ft-driver-photo';
+     const title=document.createElement('h3');title.textContent='Tu conductor FAST TRIP';section.append(title);
+     const img=document.createElement('img');img.src=result.data.image_data_url;img.alt='Retrato corporativo del conductor asignado';img.className='ft-driver-portrait';section.append(img);
      const note=document.createElement('p');note.className='fine';note.textContent='Retrato corporativo con fondo y uniforme de presentación. Verifica los datos y la unidad antes de abordar.';section.append(note);
      card.append(section);
     }
    }
    if(trip.vehicle_id&&currentUser?.id===trip.passenger_id){
-    const section=document.createElement('div');section.style.cssText='margin:12px 0';const title=document.createElement('strong');title.textContent='Tu unidad FAST TRIP';section.append(title);card.append(section);
+    const section=document.createElement('section');section.className='ft-assignment-photo ft-unit-photo';const title=document.createElement('h3');title.textContent='Tu unidad FAST TRIP';section.append(title);card.append(section);
     const result=await client.from('ft_vehicle_brand_photos').select('view_name,image_data_url').eq('vehicle_id',trip.vehicle_id);
     if(!card.isConnected||currentUser?.id!==trip.passenger_id)return;
     const photos=result.error?[]:(result.data||[]).filter(p=>/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.image_data_url||''));
     if(photos.length!==2||!window.FTVehiclePhotoCode?.assignedCode(info?.unit_number)){const note=document.createElement('p');note.className='fine';note.textContent='Fotografías corporativas no disponibles. Verifica la placa y consulta a DARO si lo necesitas.';section.append(note);}
-    else {const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px';section.append(grid);
-     for(const slot of ['front','rear']){const p=photos.find(x=>x.view_name===slot);if(!p)continue;const figure=document.createElement('figure');figure.style.cssText='margin:0;min-width:0';const img=document.createElement('img');img.alt=(slot==='front'?'Vista frontal de tu unidad':'Vista posterior de tu unidad')+' · '+info.unit_number;void window.FTVehiclePhotoCode.stamp(p.image_data_url,info.unit_number).then(src=>{if(card.isConnected&&currentUser?.id===trip.passenger_id)img.src=src;}).catch(()=>{img.alt='No se pudo mostrar la fotografía con el código QRZ.';});img.style.cssText='display:block;width:100%;object-fit:contain;border-radius:8px;background:#111';const expand=document.createElement('button');expand.type='button';expand.className='quiet';expand.textContent=slot==='front'?'Ampliar frontal':'Ampliar posterior';expand.onclick=()=>{const open=figure.style.gridColumn==='1 / -1';figure.style.gridColumn=open?'':'1 / -1';expand.textContent=open?(slot==='front'?'Ampliar frontal':'Ampliar posterior'):'Reducir foto';};figure.append(img,expand);grid.append(figure);}
+    else {const grid=document.createElement('div');grid.className='ft-unit-photo-grid';section.append(grid);
+     for(const slot of ['front','rear']){const p=photos.find(x=>x.view_name===slot);if(!p)continue;const figure=document.createElement('figure');figure.style.cssText='margin:0;min-width:0';const img=document.createElement('img');img.alt=(slot==='front'?'Vista frontal de tu unidad':'Vista posterior de tu unidad')+' · '+info.unit_number;void window.FTVehiclePhotoCode.stamp(p.image_data_url,info.unit_number).then(src=>{if(card.isConnected&&currentUser?.id===trip.passenger_id)img.src=src;}).catch(()=>{img.alt='No se pudo mostrar la fotografía con el código QRZ.';});img.className='ft-unit-image';const expand=document.createElement('button');expand.type='button';expand.className='quiet ft-photo-expand';expand.textContent=slot==='front'?'Ampliar frontal':'Ampliar posterior';expand.onclick=()=>{const open=figure.style.gridColumn==='1 / -1';figure.style.gridColumn=open?'':'1 / -1';expand.textContent=open?(slot==='front'?'Ampliar frontal':'Ampliar posterior'):'Reducir foto';};figure.append(img,expand);grid.append(figure);}
     }
    }
-   if(trip.status==='accepted'){const r=await client.rpc('passenger_boarding_pin',{p_trip_id:trip.id});if(!r.error&&r.data){const p=document.createElement('p');p.className='boarding-pin';p.textContent='PIN de abordaje: '+r.data;card.append(p);}}
+   if(trip.status==='accepted'){const r=await client.rpc('passenger_boarding_pin',{p_trip_id:trip.id});if(!r.error&&r.data&&card.isConnected&&currentUser?.id===trip.passenger_id){const p=document.createElement('p');p.className='boarding-pin';p.textContent='PIN de abordaje: '+r.data;card.append(p);}}
   }catch{}
  }
  async function processTrips(list){
@@ -225,6 +225,7 @@ const passengerFlow=(()=>{
    if(trip.status==='in_progress'&&now-Date.parse(trip.eta_updated_at)<90000&&Number.isFinite(eta)&&eta-now<=120000&&eta-now>=-120000&&!seen[trip.id+':belongings']){notice('Estamos cerca de tu destino. Revisa que lleves tu teléfono, documentos, equipaje y todas tus pertenencias.','daro-pertenencias.mp3',trip.id+':belongings');seen[trip.id+':belongings']=true;}
    if(trip.status==='completed'&&Date.parse(trip.completed_at)>=sessionStarted&&!seen[trip.id+':completed']){notice('Tu viaje ha finalizado. Revisa tus pertenencias. Gracias por viajar con FAST TRIP. Déjanos tu calificación.','daro-final.mp3',trip.id+':completed');seen[trip.id+':completed']=true;}
   }
+  const assignment=list.find(t=>t.status==='accepted');if(assignment&&el('tripNotice').classList.contains('hidden')){latestNotice=assignment.arrived_at?{text:'Tu unidad FAST TRIP ha llegado. Verifica la unidad, usa el cinturón y entrega tu PIN para iniciar.',audioFile:'daro-llegada.mp3'}:{text:'Tu viaje ha sido aceptado. Tu conductor FAST TRIP va en camino. Revisa la placa y tu PIN de abordaje.',audioFile:'daro-asignado.mp3'};message('tripNoticeText',latestNotice.text);el('tripNotice').classList.remove('hidden');}
   const keys=Object.keys(seen);if(keys.length>300)for(const k of keys.slice(0,keys.length-300))delete seen[k];storage.set(key,seen);
   if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;
   if(list.some(t=>ACTIVE.includes(t.status))||teenRequests.length||submittingTrip)return false;

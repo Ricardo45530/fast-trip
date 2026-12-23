@@ -3,7 +3,7 @@
 const liveTripMap = (() => {
   const staleAfterMs = 120000;
 
-  function create(container, {defaultCenter = null} = {}) {
+  function create(container, {defaultCenter = null, showStopLabels = false} = {}) {
     let map;
     let markers = {};
     let lastStops = '';
@@ -18,10 +18,10 @@ const liveTripMap = (() => {
       container.hidden = true;
     }
 
-    function update({vehicle, pickup, destination, status, fresh, trail = []}) {
+    function update({vehicle, pickup, destination, status, fresh, trail = [], pickupLabel, destinationLabel}) {
       const points = [
-        ['pickup', pickup, 'Punto de recogida', 'pickup'],
-        ['destination', destination, 'Destino del viaje', 'destination'],
+        ['pickup', pickup, (showStopLabels&&pickupLabel)||'Punto de recogida', 'pickup'],
+        ['destination', destination, (showStopLabels&&destinationLabel)||'Destino del viaje', 'destination'],
         ['vehicle', vehicle, fresh ? 'Vehículo' : 'Última ubicación del vehículo', fresh ? 'vehicle' : 'stale']
       ].filter(([, point]) => point);
       if (!points.length && !defaultCenter) {
@@ -48,14 +48,15 @@ const liveTripMap = (() => {
       }
       for (const [key, point, label, style] of points) {
         const position = [point.lat, point.lng];
+        const tooltipText=document.createElement('span');tooltipText.textContent=label;
         if (!markers[key]) {
           markers[key] = L.marker(position, {
             icon: L.divIcon({className: 'ft-map-marker ft-map-' + style, html: key === 'vehicle' ? '🚘' : '', iconSize: key === 'vehicle' ? [38, 38] : [21, 21], iconAnchor: key === 'vehicle' ? [19, 19] : [10, 10]}),
             title: label, alt: label, zIndexOffset: key === 'vehicle' ? 1000 : 0
-          }).bindTooltip(label).addTo(map);
+          }).bindTooltip(tooltipText,showStopLabels&&key!=='vehicle'?{permanent:true,direction:'auto',offset:[0,-9],className:'ft-stop-label'}:{}).addTo(map);
         } else {
           const marker = markers[key];
-          marker.setLatLng(position).setTooltipContent(label);
+          marker.setLatLng(position).setTooltipContent(tooltipText);
           const element = marker.getElement();
           if (element) {
             element.classList.toggle('ft-map-vehicle', style === 'vehicle');

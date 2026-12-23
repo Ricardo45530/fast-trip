@@ -39,6 +39,14 @@ async function checkPassenger(showWelcome=false){
  if(!await passengerFlow.afterApprovedLogin({skipGuide:isPlayTest}))return false;screen('tripPanel');if(!poll)poll=setInterval(()=>{if(activeScreen==='tripPanel'&&(!document.hidden||!window.FastTripPassenger?.running()))void loadTrips();},tripRefreshInterval());return true;
 }
 function tripRefreshInterval(){return 5000;}
+function setAssignedTripAppearance(trip){
+ const panel=$('tripPanel'),season=$('ft-season'),header=document.querySelector('main>header'),scenery=$('scenery');
+ const assigned=!!trip&&['accepted','in_progress'].includes(trip.status);
+ panel.classList.toggle('ft-assigned',assigned);
+ if(assigned&&header&&season&&season.previousElementSibling!==header)header.after(season);
+ else if(!assigned&&season&&scenery&&season.nextElementSibling!==scenery)scenery.before(season);
+ const heading=panel.querySelector('.section-heading h1');if(heading)heading.textContent=trip?.status==='in_progress'?'En camino a tu destino':'¿A dónde vamos?';
+}
 async function loadTrips(){
  if(!currentUser||loading)return;loading=true;
  try{
@@ -52,7 +60,7 @@ async function loadTrips(){
  if(t.error)throw t.error;
  if(teen.error)throw teen.error;teenRequests=teen.data||[];trips=(t.data||[]).map(x=>({...x,already_rated:!rated.error&&rated.data.some(r=>r.trip_id===x.id)}));cancelRequests=c.data||[];if(!fees.error){const pending=fees.data.filter(x=>x.status==='pending'),due=fees.data.filter(x=>x.status==='awaiting_collection');message('companyFeeNotice',pending.length?'Cargo de USD 1,00 para el próximo viaje. '+pending[0].reason:due.length?'Tienes '+due.length+' cargo(s) pendiente(s) de depósito a FAST TRIP. Consulta a DARO.':'');}await passengerFlow.refreshEta(trips);if(await passengerFlow.processTrips(trips))return;
  message('syncStatus',c.error?'Viajes actualizados. No se pudieron consultar las cancelaciones.':'Actualizado a las '+new Date().toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})+' · se actualiza cada '+tripRefreshInterval()/1000+' segundos');
- const journey=trips.find(t=>ACTIVE.includes(t.status));void syncNativePassengerTrip(journey).catch(()=>{});const newJourneyKey=journey?journey.id+':'+journey.status:'';if(newJourneyKey&&newJourneyKey!==journeyKey){tab('history');window.scrollTo(0,0);}journeyKey=newJourneyKey;$('tripPanel').classList.toggle('ft-journey-active',!!journey);const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
+ const journey=trips.find(t=>ACTIVE.includes(t.status));void syncNativePassengerTrip(journey).catch(()=>{});const newJourneyKey=journey?journey.id+':'+journey.status:'';if(newJourneyKey&&newJourneyKey!==journeyKey){tab('history');window.scrollTo(0,0);}journeyKey=newJourneyKey;$('tripPanel').classList.toggle('ft-journey-active',!!journey);setAssignedTripAppearance(journey);const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
  await refreshTripTracking();
  const active=trips.some(x=>ACTIVE.includes(x.status));$('sendBtn').disabled=active||submittingTrip;
  if(active)message('tripMessage','Ya tienes una solicitud activa. Consulta su estado en Mis viajes.');
@@ -63,28 +71,28 @@ function renderTrips(){
  for(const request of teenRequests){const card=node('article',undefined,'card');card.append(node('h3','Solicitud de adolescente'),node('p',request.origin_text+' → '+request.destination_text),node('p',request.status==='authorized'?'Autorización recibida. Pendiente de verificación de Administración.':'Pendiente de autorización del representante por WhatsApp.'),node('p','Referencia: '+request.id,'fine'));root.append(card);}
  if(!trips.length&&!teenRequests.length){root.append(node('p','Tu próximo destino te espera. Aquí aparecerán tus viajes.','empty'));return;}
  for(const t of trips){
- const card=node('article',undefined,'card trip-card');card.append(node('span',STATUS[t.status]||'Actualizando estado','badge'));
- const route=node('p',t.origin_text,'trip-route');route.append(node('span','↳ '+[...new Set([t.destination_text,t.destination_address,t.destination_reference].filter(Boolean))].join(' · ')));card.append(route);if(t.destination_confirmed_at)card.append(node('p','Destino confirmado. El servicio finaliza en ese punto.','fine'));
- if(t.pet_declared!==null&&t.cargo_declared!==null)card.append(node('p','Mascota: '+(t.pet_declared?'Sí':'No')+' · Carga: '+(t.cargo_declared?'Sí':'No')+(t.travel_items_detail?' · '+t.travel_items_detail:''),'fine'));if(t.status==='cancelled'&&t.driver_cancellation_reason)card.append(node('p','Viaje cancelado. '+t.driver_cancellation_reason+' Puedes solicitar un nuevo viaje con los datos correctos o consultar a DARO.','message'));
- card.append(node('p',t.service_type+' · '+new Date(t.created_at).toLocaleString('es-EC',{dateStyle:'medium',timeStyle:'short'}),'fine'));
- card.append(node('p',t.total_amount==null?'Tarifa por confirmar con FAST TRIP':'Tarifa registrada: '+MONEY.format(Number(t.total_amount)),'fine'));
+ const assigned=t.id===activeTrip?.id&&['accepted','in_progress'].includes(t.status);const card=node('article',undefined,'card trip-card'+(assigned?' ft-assignment-card':''));const summary=assigned?node('div',undefined,'ft-trip-summary'):card;if(assigned)card.append(summary);summary.append(node('span',STATUS[t.status]||'Actualizando estado','badge'));
+ const route=node('p',t.origin_text,'trip-route');route.append(node('span','↳ '+[...new Set([t.destination_text,t.destination_address,t.destination_reference].filter(Boolean))].join(' · ')));summary.append(route);if(t.destination_confirmed_at)summary.append(node('p','Destino confirmado. El servicio finaliza en ese punto.','fine'));
+ if(t.pet_declared!==null&&t.cargo_declared!==null)summary.append(node('p','Mascota: '+(t.pet_declared?'Sí':'No')+' · Carga: '+(t.cargo_declared?'Sí':'No')+(t.travel_items_detail?' · '+t.travel_items_detail:''),'fine'));if(t.status==='cancelled'&&t.driver_cancellation_reason)summary.append(node('p','Viaje cancelado. '+t.driver_cancellation_reason+' Puedes solicitar un nuevo viaje con los datos correctos o consultar a DARO.','message'));
+ summary.append(node('p',t.service_type+' · '+new Date(t.created_at).toLocaleString('es-EC',{dateStyle:'medium',timeStyle:'short'}),'fine'));
+ summary.append(node('p',t.total_amount==null?'Tarifa por confirmar con FAST TRIP':'Tarifa registrada: '+MONEY.format(Number(t.total_amount)),'fine ft-trip-fare'));
  const actions=node('div',undefined,'trip-actions');
- const paymentLabels={cash:'Efectivo al conductor',transfer:'Transferencia a la cuenta del conductor',card:'Tarjeta por FAST TRIP'};card.append(node('p','Método de pago: '+(paymentLabels[t.payment_method]||'Por confirmar'),'fine'));
- if(t.payment_confirmed_at)card.append(node('p','Pago verificado: '+MONEY.format(Number(t.payment_received_amount)),'fine'));
- if(t.payment_method==='card'&&ACTIVE.includes(t.status)){card.append(node('p',t.card_dispatch_authorized_at?'Central gestiona el cobro oficial de la tarjeta. No pagues al conductor con tarjeta.':'Esperando autorización del canal de cobro FAST TRIP. Aún no se ha efectuado ningún cobro.','message'));actions.append(link('Consultar pago con tarjeta a Central',whatsapp('Hola DARO, deseo gestionar pago con tarjeta para el viaje '+t.id+'.')));}
- if(t.payment_method==='transfer'&&['accepted','in_progress'].includes(t.status)){const bank=node('p','Consultando cuenta registrada del conductor…','fine');card.append(bank);void client.rpc('ft_trip_bank_details',{p_trip:t.id}).then(r=>{if(!r.error&&r.data)bank.textContent='Transferir únicamente a: '+r.data.bank_name+' · '+r.data.holder+' · Cuenta '+r.data.account_type+' '+r.data.account_number+'. El conductor verificará el ingreso antes de finalizar.';else bank.textContent='Cuenta bancaria no disponible. Consulta a DARO antes de transferir.';}).catch(()=>{bank.textContent='No se pudo consultar la cuenta. No transfieras sin comprobar los datos.';});}
- if(Number(t.company_fee_amount)>0){card.append(node('p','Cargo a favor de FAST TRIP: '+MONEY.format(Number(t.company_fee_amount))+' · No corresponde al conductor.','message'));if(t.total_amount!=null)card.append(node('p','Total con cargo: '+MONEY.format(Number(t.total_amount)+Number(t.company_fee_amount)),'fine'));actions.append(link('Consultar pago a FAST TRIP',whatsapp('Hola DARO, deseo pagar el cargo de USD 1,00 de mi viaje '+t.id+'. Por favor indícame la cuenta oficial.')));}
+ const paymentLabels={cash:'Efectivo al conductor',transfer:'Transferencia a la cuenta del conductor',card:'Tarjeta por FAST TRIP'};summary.append(node('p','Método de pago: '+(paymentLabels[t.payment_method]||'Por confirmar'),'fine ft-trip-payment'));
+ if(t.payment_confirmed_at)summary.append(node('p','Pago verificado: '+MONEY.format(Number(t.payment_received_amount)),'fine'));
+ if(t.payment_method==='card'&&ACTIVE.includes(t.status)){summary.append(node('p',t.card_dispatch_authorized_at?'Central gestiona el cobro oficial de la tarjeta. No pagues al conductor con tarjeta.':'Esperando autorización del canal de cobro FAST TRIP. Aún no se ha efectuado ningún cobro.','message'));actions.append(link('Consultar pago con tarjeta a Central',whatsapp('Hola DARO, deseo gestionar pago con tarjeta para el viaje '+t.id+'.')));}
+ if(t.payment_method==='transfer'&&['accepted','in_progress'].includes(t.status)){const bank=node('p','Consultando cuenta registrada del conductor…','fine');summary.append(bank);void client.rpc('ft_trip_bank_details',{p_trip:t.id}).then(r=>{if(!r.error&&r.data)bank.textContent='Transferir únicamente a: '+r.data.bank_name+' · '+r.data.holder+' · Cuenta '+r.data.account_type+' '+r.data.account_number+'. El conductor verificará el ingreso antes de finalizar.';else bank.textContent='Cuenta bancaria no disponible. Consulta a DARO antes de transferir.';}).catch(()=>{bank.textContent='No se pudo consultar la cuenta. No transfieras sin comprobar los datos.';});}
+ if(Number(t.company_fee_amount)>0){summary.append(node('p','Cargo a favor de FAST TRIP: '+MONEY.format(Number(t.company_fee_amount))+' · No corresponde al conductor.','message'));if(t.total_amount!=null)summary.append(node('p','Total con cargo: '+MONEY.format(Number(t.total_amount)+Number(t.company_fee_amount)),'fine'));actions.append(link('Consultar pago a FAST TRIP',whatsapp('Hola DARO, deseo pagar el cargo de USD 1,00 de mi viaje '+t.id+'. Por favor indícame la cuenta oficial.')));}
  if(ACTIVE.includes(t.status)){
   const pending=cancelRequests.find(c=>c.trip_id===t.id&&c.status==='pending');
-  if(pending)card.append(node('p','Cancelación pendiente de aprobación. El viaje sigue activo.','message'));
-  else actions.append(button('Solicitar cancelación',()=>openAction('cancel',t)));
-  const decision=cancelRequests.find(c=>c.trip_id===t.id&&c.status==='rejected');if(decision&&!pending)card.append(node('p','Administración rechazó la cancelación anterior. Contacta a DARO.','fine'));
-  actions.append(button('Pedir asistencia',()=>openAction('panic',t),'danger'));
-  actions.append(link('Hablar con DARO',whatsapp('Hola DARO, necesito ayuda con el viaje '+t.id+'.')));
+  if(pending)summary.append(node('p','Cancelación pendiente de aprobación. El viaje sigue activo.','message'));
+  else actions.append(button('Solicitar cancelación',()=>openAction('cancel',t),'ft-action-cancel'));
+  const decision=cancelRequests.find(c=>c.trip_id===t.id&&c.status==='rejected');if(decision&&!pending)summary.append(node('p','Administración rechazó la cancelación anterior. Contacta a DARO.','fine'));
+  actions.append(button('Pedir asistencia',()=>openAction('panic',t),'danger ft-action-help'));
+  const daro=link('Hablar con DARO',whatsapp('Hola DARO, necesito ayuda con el viaje '+t.id+'.'));daro.className='ft-action-daro';actions.append(daro);
  }
  if(t.id===activeTrip?.id)addTripTracking(t);
  if(['accepted','in_progress'].includes(t.status)){
-  actions.append(button('Compartir viaje',()=>shareTrip(t,card)));
+  actions.append(button('Compartir viaje',()=>shareTrip(t,card),'ft-action-share'));
  }
  if(t.status==='completed'&&t.driver_id&&!t.already_rated)actions.append(button('Calificar viaje',()=>openAction('rating',t)));
  card.append(actions);root.append(card);void passengerFlow.decorateTrip(t,card);
@@ -93,7 +101,7 @@ function renderTrips(){
 const tripTracking = new Map();
 function clearTripTracking(){
  for(const view of tripTracking.values())view.map.clear();
- tripTracking.clear();$('ftPassengerJourney').hidden=true;$('tripPanel').classList.remove('ft-journey-active');
+ tripTracking.clear();$('ftPassengerJourney').hidden=true;$('tripPanel').classList.remove('ft-journey-active');setAssignedTripAppearance(null);
 }
 function addTripTracking(trip){
  if(typeof liveTripMap==='undefined')return;
@@ -101,7 +109,7 @@ function addTripTracking(trip){
  $('ftPassengerJourney').hidden=false;
  $('ftPassengerJourneyTitle').textContent=(trip.arrived_at&&trip.status==='accepted'?'Tu conductor ha llegado':STATUS[trip.status]||'Tu viaje')+(trip.total_amount!=null?' · '+MONEY.format(Number(trip.total_amount)):'');
  let view=tripTracking.get(trip.id);
- if(!view){view={trip,map:liveTripMap.create(canvas,{defaultCenter:[-2.17,-79.92]}),note,lastPoint:null,trail:[]};tripTracking.set(trip.id,view);}
+ if(!view){view={trip,map:liveTripMap.create(canvas,{defaultCenter:[-2.17,-79.92],showStopLabels:true}),note,lastPoint:null,trail:[]};tripTracking.set(trip.id,view);}
  else {if(view.trip.driver_id!==trip.driver_id){view.lastPoint=null;view.trail=[];}view.trip=trip;}
  updateTripTracking(view);
 }
@@ -112,6 +120,7 @@ function updateTripTracking(view, failed=false){
  const fresh=Boolean(vehicle&&!failed&&liveTripMap.isFresh(lastPoint.recorded_at));
  map.update({
   vehicle, fresh, status:trip.status, trail:active?view.trail:[],
+  pickupLabel:String(trip.origin_text||'Punto de recogida').slice(0,80),destinationLabel:String(trip.destination_text||'Destino del viaje').slice(0,80),
   pickup:trip.status!=='in_progress'&&!trip.pickup_google_expires_at
    ? tripMaps.coordinates(trip.pickup_lat,trip.pickup_lng) : null,
   destination:!trip.destination_google_expires_at
