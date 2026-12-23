@@ -227,13 +227,15 @@ const passengerFlow=(()=>{
   }
   const keys=Object.keys(seen);if(keys.length>300)for(const k of keys.slice(0,keys.length-300))delete seen[k];storage.set(key,seen);
   if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;
-  if(list.some(t=>ACTIVE.includes(t.status)))return false;
+  if(list.some(t=>ACTIVE.includes(t.status))||teenRequests.length||submittingTrip)return false;
   const completed=list.filter(t=>t.status==='completed'&&Date.parse(t.completed_at)>=sessionStarted).map(t=>Date.parse(t.completed_at));if(!completed.length)return false;
-  const deadline=Math.max(...completed)+15*60000;
-  if(now>=deadline){await expireSession();return true;}
-  expiryTimer=setTimeout(()=>{if(currentUser)void loadTrips();},Math.min(deadline-now+250,2147483647));return false;
+  const finished=Math.max(...completed),deadline=finished+10*60000;
+  if(now>=deadline){return await expireSession();}
+  const warning=deadline-2*60000,warningKey='session-warning:'+finished;
+  if(now>=warning&&!seen[warningKey]){notice('Tu sesión se cerrará automáticamente en dos minutos. Gracias por viajar con FAST TRIP.',null,warningKey);seen[warningKey]=true;storage.set(key,seen);}
+  expiryTimer=setTimeout(()=>{if(currentUser)void loadTrips();},Math.min((now<warning?warning:deadline)-now+250,2147483647));return false;
  }
- async function expireSession(){if(!client||!currentUser)return;playedAudio.pause();const r=await client.auth.signOut({scope:'local'});if(r.error){message('syncStatus','No se pudo cerrar la sesión. Se volverá a intentar.');return;}reset();currentUser=null;profile=null;stopPolling();screen('access');message('accessMessage','Tu sesión se cerró 15 minutos después de finalizar el viaje. Ingresa para solicitar otro.');}
+ async function expireSession(){if(!client||!currentUser)return false;playedAudio.pause();const r=await client.auth.signOut({scope:'local'});if(r.error){message('syncStatus','No se pudo cerrar la sesión. Se volverá a intentar.');return false;}reset();currentUser=null;profile=null;stopPolling();screen('access');message('accessMessage','Tu sesión se cerró 10 minutos después de finalizar el viaje. Ingresa para solicitar otro.');return true;}
  function loggedIn(user){sessionStarted=Date.now();storage.set('fasttrip.session.'+user.id,sessionStarted);preferences=null;preferencesUser=null;}
  function reset(){stopCamera();pickup=null;clearPickupSearch();originInput.value='';clearDestination();destinationInput.value='';if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;preferences=null;preferencesUser=null;sessionStarted=0;playedAudio.pause();tripDetails.clear();weather=null;weatherLoaded=0;weatherLoading=null;stopWeatherSpeech();prepareWeatherAudio(null);el('daroWelcomeVideo').pause();el('tripNotice').classList.add('hidden');}
  const destinationInput=el('destination'),destinationResults=el('destinationResults');
