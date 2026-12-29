@@ -5,12 +5,13 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  if(!root)return;
  const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;};
  root.innerHTML='<h3>🎙 FAST TRIP Radio en vivo</h3><p data-radio-status role="status">Radio desconectada</p><div data-radio-target></div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-radio-urgent style="width:20px;margin:0"> Comunicación prioritaria</label><button type="button" data-radio-mic style="touch-action:manipulation;min-height:64px;background:#e6be5d;color:#111;font-weight:bold" aria-pressed="false" disabled>🎙 Toca para hablar en vivo</button><button type="button" class="secondary" data-radio-sound>Activar sonido de radio</button><button type="button" class="secondary" data-radio-retry>Reconectar radio</button><p data-radio-incoming aria-live="polite"></p><p class="note">Toca para hablar y vuelve a tocar para cerrar el micrófono. Tu voz se escucha en directo, no se guarda. Usa la radio con el vehículo detenido o manos libres compatibles. No sustituye al SOS.</p>';
- if(role==='driver')root.querySelector('h3').textContent='🎙 FAST Radio · Walkie-talkie';
+ if(role==='driver'){root.innerHTML+='<button type="button" class="secondary" data-radio-mic-check>Verificar permiso del micrófono</button>';root.querySelector('h3').textContent='🎙 FAST Radio · Walkie-talkie';}
  const q=s=>root.querySelector('[data-radio-'+s+']'),status=q('status'),mic=q('mic'),sound=q('sound'),retry=q('retry'),urgent=q('urgent'),incoming=q('incoming');
+ const micCheck=role==='driver'?q('mic-check'):null;
  const target=el('select');target.setAttribute('aria-label','Destinatario de radio');q('target').append(target);
  if(role==='driver'){target.hidden=true;q('target').append(el('p','Canal: Administración'));}
  let token=null,authorized=false,pollBusy=false,lastPoll=0,pageClosed=false,checking=false,permissionVerified=false,issue='',wanted=false,talking=false,run=0,stream=null,source=null,processor=null,mute=null,ctx=null,soundOn=false,timer=null,turnId=null,seq=0,tx=[],rx=null,rxTimer=null,playAt=0;
- const peers=new Map(),playing=new Set();
+ const peers=new Map(),playing=new Set(),removing=new Map();
  const radioKey='ft.radio.live.token.'+role;let targetSignature='',selectedTarget='';
  const native=()=>role==='driver'?window.FastTripLocation:null;
  const nativeRunning=()=>{try{return !!native()?.radioRunning?.();}catch{return false;}};
@@ -25,10 +26,13 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  const setStatus=t=>{status.textContent=t;try{onStatus?.(t);}catch{}};
  const choices=()=>[...peers.values()].filter(p=>p.ready&&(role==='driver'||target.value==='all'||target.value===p.id));
  function refresh(){
-  mic.disabled=!wanted&&(checking||!active()||!choices().length);
+  const txReady=active()&&choices().length>0;
+  const canRetry=role==='driver'&&can()&&!checking;
+  mic.disabled=!wanted&&(checking||(!txReady&&!canRetry));
   retry.disabled=wanted||checking||!hasSession()||!navigator.onLine;
+  if(micCheck){micCheck.disabled=wanted||checking||!hasSession();micCheck.textContent=checking?'Comprobando micrófono…':permissionVerified?'Micrófono habilitado · comprobar nuevamente':'Verificar permiso del micrófono';}
   target.disabled=wanted;urgent.disabled=wanted;
-  if(!wanted&&!checking){mic.textContent='🎙 Toca para hablar en vivo';mic.style.background='#e6be5d';mic.style.color='#111';mic.setAttribute('aria-pressed','false');}
+  if(!wanted&&!checking){mic.textContent=txReady?'🎙 Toca para hablar en vivo':canRetry?'↻ Reconectar canal para hablar':'🎙 Toca para hablar en vivo';mic.style.background='#e6be5d';mic.style.color='#111';mic.setAttribute('aria-pressed','false');}
  }
  function errText(e){if(['NotAllowedError','SecurityError'].includes(e?.name))return 'Permiso de micrófono denegado. Habilítalo en Ajustes de la aplicación.';
   if(['NotReadableError','TrackStartError','AbortError'].includes(e?.name))return 'Micrófono ocupado o no disponible. Cierra otras aplicaciones que lo usen.';
@@ -40,9 +44,17 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  document.addEventListener('pointerup',gesture,{passive:true});
  document.addEventListener('keydown',gesture,{passive:true});
  sound.onclick=()=>{void activateSound();};
- retry.onclick=()=>{void activateSound();void poll();};
+ retry.onclick=()=>{issue='';void activateSound();for(const p of [...peers.values()])if(!p.ready)dropPeer(p);void poll();};
+ if(micCheck)micCheck.onclick=()=>{permissionVerified=false;issue='';void activateSound();void requestMicrophonePermission();};
  function clearPlayback(){for(const b of playing){try{b.stop();}catch{}}playing.clear();playAt=0;rx=null;clearTimeout(rxTimer);incoming.textContent='';}
- function dropPeer(p){peers.delete(p.topic);p.ready=false;try{void getClient()?.removeChannel(p.channel);}catch{}if(rx?.topic===p.topic)clearPlayback();}
+ function dropPeer(p){
+  peers.delete(p.topic);p.ready=false;
+  // Realtime may reuse the same channel object until removeChannel settles.
+  // Wait for teardown before creating another subscription for this topic.
+  try{const result=getClient()?.removeChannel(p.channel);if(result&&typeof result.then==='function'){
+   const pending=Promise.resolve(result).catch(()=>{}).finally(()=>{if(removing.get(p.topic)===pending){removing.delete(p.topic);if(can())void poll();}});removing.set(p.topic,pending);
+  }}catch{}if(rx?.topic===p.topic)clearPlayback();
+ }
  function stop(notice='Canal libre'){
   ++run;wanted=false;talking=false;nativeTalking(false);clearTimeout(timer);timer=null;
   if(processor){processor.onaudioprocess=null;try{processor.disconnect();}catch{}processor=null;}
@@ -59,7 +71,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
   if([...target.options].some(o=>o.value===previous)&&previous)target.value=previous;else if(!previous&&list.length===1)target.value=list[0].id;else target.value='';
  }
  function offlineStatus(){return role==='driver'?(!navigator.onLine?'Radio sin Internet · reconexión automática':!eligible()?'Inicia tu jornada para usar FAST Radio':'Radio conectando…'):'Radio desconectada';}
- function idleStatus(){if(!wanted&&!checking){const connected=[...peers.values()].some(p=>p.ready);setStatus(issue||(active()?choices().length?'Radio en vivo · canal disponible':connected?'Radio en vivo · selecciona destinatario':peers.size?'Radio conectada · estableciendo canal de voz…':role==='driver'?'Radio conectada · esperando Administración':'Radio conectada · esperando conductores':offlineStatus()));}}
+ function idleStatus(){if(!wanted&&!checking){const connected=[...peers.values()].some(p=>p.ready);setStatus(issue||(active()?choices().length?'Radio en vivo · canal disponible':connected?'Radio en vivo · selecciona destinatario':(peers.size||removing.size)?(role==='driver'&&nativeReady()?'Recepción activa · reconectando canal para hablar…':'Radio conectada · estableciendo canal de voz…'):role==='driver'?'Radio conectada · esperando Administración':'Radio conectada · esperando conductores':offlineStatus()));}}
  function validTopic(s){return typeof s==='string'&&/^ft-radio-live:[0-9a-f-]{36}:[0-9a-f-]{36}$/.test(s);}
  function receive(peer,p){
   if(!active()||!peer.ready||peers.get(peer.topic)!==peer||wanted||!soundOn||!ctx||ctx.state!=='running'||nativeReady())return;
@@ -81,6 +93,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
   const valid=new Map((list||[]).filter(p=>p&&validTopic(p.topic)&&typeof p.id==='string').map(p=>[p.topic,p]));
   for(const p of [...peers.values()])if(!valid.has(p.topic)||p.failed||(!p.ready&&Date.now()-p.joinAt>12000))dropPeer(p);
   for(const p of valid.values()){
+   if(removing.has(p.topic))continue;
    if(peers.has(p.topic)){peers.get(p.topic).label=String(p.label||'Conductor');continue;}
    const entry={...p,label:String(p.label||'Conductor'),ready:false,failed:false,channel:null,joinAt:Date.now()};
    const ch=getClient().channel(p.topic,{config:{private:true,broadcast:{self:false,ack:false}}});
@@ -123,7 +136,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
   if(!navigator.mediaDevices?.getUserMedia){issue='Micrófono no disponible.';setStatus(issue);return;}
   checking=true;refresh();setStatus('Solicitando permiso de micrófono…');let input;const g=run;
   try{input=await navigator.mediaDevices.getUserMedia({audio:true,video:false});if(g!==run||!can())return;permissionVerified=true;issue='';setStatus('Micrófono habilitado. Toca para hablar en vivo.');}
-  catch(e){if(g===run&&can()){issue=errText(e);setStatus(issue);}}
+  catch(e){if(g===run&&can()){permissionVerified=false;issue=errText(e);setStatus(issue);}}
   finally{if(input)input.getTracks().forEach(t=>t.stop());checking=false;refresh();}
  }
  function send(frame){
@@ -142,8 +155,11 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
   if(!navigator.mediaDevices?.getUserMedia){setStatus('Micrófono no disponible');return;}
   wanted=true;nativeTalking(true);const g=++run;mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();clearPlayback();
   try{
-   await unlock();if(g!==run||!wanted)return;
-   const input=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+   // Ask for microphone directly on the button gesture before awaiting audio unlock.
+   const inputPromise=navigator.mediaDevices.getUserMedia({audio:true,video:false});
+   const audioPromise=unlock();audioPromise.catch(()=>{});
+   const input=await inputPromise;
+   try{await audioPromise;}catch(e){input.getTracks().forEach(t=>t.stop());throw e;}
    if(g!==run||!wanted||!active()||document.hidden){input.getTracks().forEach(t=>t.stop());if(g===run)stop('Canal cerrado');return;}
    stream=input;permissionVerified=true;issue='';turnId=crypto.randomUUID();seq=0;
    source=ctx.createMediaStreamSource(stream);processor=ctx.createScriptProcessor(2048,1,1);mute=ctx.createGain();mute.gain.value=0;
@@ -159,9 +175,9 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
    source.connect(processor);processor.connect(mute);mute.connect(ctx.destination);
    talking=true;mic.textContent='🔴 Al aire · toca para cerrar';mic.style.background='#a62829';mic.style.color='#fff';setStatus('Transmitiendo voz en directo');
    timer=setTimeout(()=>stop('Canal libre · límite de seguridad alcanzado'),30000);
-  }catch(e){if(g!==run)return;issue=errText(e);stop(issue);}
+  }catch(e){if(g!==run)return;permissionVerified=false;issue=errText(e);stop(issue);}
  }
- mic.onclick=()=>{if(wanted)stop();else void start();};
+ mic.onclick=()=>{if(wanted)stop();else if(active()&&choices().length)void start();else if(role==='driver'&&can()){issue='';setStatus('Reconectando canal de transmisión…');void activateSound();for(const p of [...peers.values()])if(!p.ready)dropPeer(p);void poll();}};
  target.onchange=()=>{selectedTarget=target.value;refresh();idleStatus();};
  // Keep the session token across refresh, navigation and network interruptions.
  // Only end the lease when the user actually disconnects or loses authorization.
