@@ -1,0 +1,115 @@
+/* The operational dashboard fits the viewport; only secondary content scrolls. */
+body.ft-operational,body.ft-passenger-operational{height:100dvh;min-height:0;overflow:hidden}
+body.ft-operational #ft-season,body.ft-passenger-operational #ft-season{display:none!important}
+body.ft-operational main,body.ft-passenger-operational main{height:100dvh;min-height:0;display:flex;flex-direction:column;padding:calc(6px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));overflow:hidden}
+body.ft-operational main>header,body.ft-passenger-operational main>header .flag,body.ft-operational main>footer,body.ft-passenger-operational main>footer,body.ft-passenger-operational main>.photo-credits{display:none!important}
+body.ft-operational #private{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+body.ft-operational #private.hidden,body.ft-passenger-operational #tripPanel.hidden{display:none!important}
+body.ft-operational #testDriverBanner,body.ft-passenger-operational #testPassengerBanner{padding:4px 8px;margin:0 0 4px;font-size:11px;flex-shrink:0}
+body.ft-operational #ftHome{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:5px;margin:0;padding:8px;overflow:hidden;border-radius:14px;background:#101112}
+#ftHome .ft-homebar{order:0;flex-shrink:0;margin:0;min-height:44px}
+#ftHome #ftShiftMount{order:1;flex-shrink:0;padding:0}
+#ftHome #roleArea{gap:2px}
+#ftHome #roleArea .ft-jornada-state{font-size:14px;line-height:1.2;margin:0!important}
+#ftHome #roleArea>button{min-height:44px;font-size:15px;margin:3px 0!important}
+#ftHome #roleArea>p:not(:empty){max-width:100%}
+#ftHome #roleArea .ft-feedback,#ftHome #roleArea .ft-operational-status{font-size:12px;line-height:1.25}
+#ftHome.ft-driving #ftDriverMapShell{order:2;display:flex;flex:1;flex-direction:column;min-height:0;gap:4px}
+#ftHome.ft-driving #ftDriverMapShell[hidden]{display:none!important}
+#ftHome #ftDriverMapHeading{font-size:15px!important;line-height:1.25;margin:0!important;text-align:left}
+#ftHome #ftDriverMap{flex:1;min-height:90px;height:auto!important}
+#ftHome .ft-map-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;flex-shrink:0}
+#ftHome #ftMapStatus{flex:1 1 100%;margin:0;font-size:11px;line-height:1.25;text-align:left}
+#ftHome #ftMapGpsRetry,#ftHome #ftMapNav{flex:1 1 0;min-height:44px!important;margin:0!important;font-size:12px!important;padding:7px!important;text-align:center;border:1px solid #94712b;border-radius:8px;background:#25221c;color:#f5d889;display:grid;place-items:center}
+#ftHome #ftMapNav[hidden]{display:none!important}
+#ftHome #ftMapActions{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0}
+#ftHome #ftMapRadio{display:none}
+#ftHome #ftMapActions button{min-height:44px}
+#ftHome #ftPrimaryActions{order:2;flex-shrink:0;margin:0}
+#ftHome.ft-driving #ftPrimaryActions{display:none}
+#ftHome #ftRadioMount{order:3;flex-shrink:0;display:grid;grid-template-columns:1fr auto;gap:3px 6px;margin:0;padding:5px 7px;min-height:0;overflow:visible;position:static}
+#ftHome:not(.ft-driving) #ftRadioMount{margin-top:auto}
+#ftHome #ftRadioMount h3{display:none}
+#ftHome #ftRadioMount [data-radio-status]{grid-column:1/-1;margin:0;font-size:12px;line-height:1.25;text-align:left}
+#ftHome #ftRadioMount [data-radio-mic]{grid-column:1;min-height:44px!important;margin:0!important;padding:4px 7px;font-size:13px;width:100%;display:block}
+#ftHome #ftRadioMount [data-radio-incoming]{grid-column:1/-1;margin:0;font-size:12px}
+#ftHome #ftRadioMount [data-radio-incoming]:empty{display:none}
+#ftHome .ft-driver-menu{order:4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex-shrink:0}
+#ftHome #ftSettings,#ftHome #ftTripsDrawer,#ftHome #ftRadioExtras{margin:0;padding:0;min-width:0;border:0;text-align:left}
+#ftHome #ftSettings>summary,#ftHome #ftTripsDrawer>summary,#ftHome #ftRadioExtras>summary{display:grid;place-items:center;min-height:44px;padding:7px 5px;font-size:13px;line-height:1.2;cursor:pointer;list-style:none;border:1px solid #94712b;border-radius:9px;color:#efcd78;background:#211f19;text-align:center;white-space:normal}
+#ftHome #ftSettings>summary::-webkit-details-marker,#ftHome #ftTripsDrawer>summary::-webkit-details-marker,#ftHome #ftRadioExtras>summary::-webkit-details-marker{display:none}
+#ftHome #ftRadioExtras>summary{font-size:11px}
+#ftHome #ftSettings[open],#ftHome #ftTripsDrawer[open],#ftHome #ftRadioExtras[open]{position:absolute;inset:4px;z-index:1000;background:#151515;border:1px solid #b99142;border-radius:12px;overflow-y:auto;overscroll-behavior:contain;padding:8px}
+#ftHome #ftSettings[open]>summary,#ftHome #ftTripsDrawer[open]>summary,#ftHome #ftRadioExtras[open]>summary{position:sticky;top:0;z-index:2;margin:0 0 8px;background:#2d2719}
+#ftHome #ftSettings[open]>summary::after,#ftHome #ftTripsDrawer[open]>summary::after,#ftHome #ftRadioExtras[open]>summary::after{content:"Cerrar ×";color:#fff;font-size:12px}
+#ftHome #ftRadioExtras[open] button{display:block;min-height:44px!important;width:100%;margin:8px 0!important}
+#ftHome #ftRadioExtras[open] .note{font-size:13px;line-height:1.4;text-align:left}
+#ftHome #ftTripsPanel{margin:0;padding:0}
+#ftHome #ftTripsPanel>h2{font-size:18px;margin:4px 0}
+
+/* Passenger: sticky controls and two steps, not a long single form. */
+body.ft-passenger-operational main>header{flex-shrink:0;padding:4px 4px 6px!important;gap:8px;border-bottom:1px solid #e8c47755}
+body.ft-passenger-operational .wordmark{font-size:19px!important;letter-spacing:.5px!important}
+body.ft-passenger-operational .wordmark span{display:none}
+body.ft-passenger-operational .edition{font-size:10px!important;letter-spacing:.5px}
+body.ft-passenger-operational #connection:not(.hidden){font-size:12px;line-height:1.3;padding:4px;margin:2px 0;flex-shrink:0}
+body.ft-passenger-operational #tripPanel{position:relative;display:flex;flex:1;flex-direction:column;gap:5px;min-height:0;overflow:hidden}
+#tripPanel .section-heading.compact{flex-shrink:0;padding:2px 2px 0!important;margin:0!important}
+#tripPanel .section-heading .eyebrow{display:none}
+#tripPanel .section-heading.compact h1{font-size:21px!important;margin:2px 0!important;line-height:1.2}
+#tripPanel.ft-journey-active .section-heading.compact{display:none!important}
+#tripPanel .tabs{flex-shrink:0;margin:0!important;padding:3px;gap:3px}
+#tripPanel .tabs button{min-height:44px!important;padding:5px 3px;font-size:12px}
+#tripPanel .tabs button::before{display:none}
+#tripPanel>#tripNotice:not(.hidden){flex-shrink:0;display:flex!important;align-items:center;gap:4px;margin:0!important;padding:5px 6px!important;min-height:0}
+#tripPanel>#tripNotice::before{display:none!important}
+#tripPanel #tripNoticeText{flex:1;margin:0;font-size:12px!important;line-height:1.25;max-height:3.75em;overflow:auto}
+#tripPanel #replayNotice{flex-shrink:0;margin:0!important;min-height:44px!important;padding:5px 7px;font-size:11px!important}
+#tripPanel .tab-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0}
+#tripPanel #request:not(.hidden){display:flex;flex-direction:column;gap:0;overflow:hidden}
+#tripPanel #request>.card:first-child{flex:1;min-height:0;margin:0!important;padding:8px!important;display:flex;flex-direction:column}
+#tripPanel #tripForm{display:flex;flex:1;min-height:0;flex-direction:column;gap:4px}
+#tripPanel #tripForm [hidden],#tripPanel #ftPassengerQuick[hidden]{display:none!important}
+#tripPanel .ft-step-label{font-size:12px;font-weight:bold;color:var(--gold);padding:0 4px}
+#tripPanel .ft-form-step{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 3px 3px}
+#tripPanel .ft-form-step label{margin:7px 0 3px;font-size:12px}
+#tripPanel .ft-form-step input,#tripPanel .ft-form-step select,#tripPanel .ft-form-step textarea{min-height:42px;padding:8px;font-size:16px}
+#tripPanel #tripForm .route{margin-top:4px;padding-left:6px}
+#tripPanel #tripForm .fine{font-size:11px;line-height:1.3;margin:3px 0}
+#tripPanel #tripForm .fine:empty{display:none}
+#tripPanel #tripForm .text-link{min-height:44px;padding:5px 0}
+#tripPanel #tripForm #pickupMap,#tripPanel #tripForm #destinationMap{height:clamp(140px,30dvh,280px)!important}
+#tripPanel #tripForm #osmAttribution{font-size:10px;line-height:1.35}
+#tripPanel #tripForm details{margin:4px 0;padding:2px 0}
+#tripPanel #tripForm summary{min-height:44px;padding:6px 0}
+#tripPanel .ft-step-actions{display:flex;gap:6px;flex-shrink:0}
+#tripPanel .ft-step-actions button{margin:0!important;min-height:48px!important;padding:7px 12px}
+#tripPanel .ft-step-actions #ftTripBack{flex:0 0 28%;font-size:12px}
+#tripPanel #tripMessage{font-size:12px;line-height:1.3;margin:0;max-height:4em;overflow:auto}
+#tripPanel #request>.rates{flex-shrink:0;margin:4px 0 0!important;padding:4px 8px;max-height:32dvh;overflow:auto;border-radius:9px}
+#tripPanel #request>.rates>summary{min-height:44px;display:grid;align-items:center}
+#tripPanel .footer-daro{flex-shrink:0;padding:2px!important;min-height:44px;display:grid;place-items:center;line-height:1.2;margin:0!important;font-size:12px}
+#tripPanel #history:not(.hidden){display:flex;flex-direction:column;gap:5px}
+#tripPanel.ft-journey-active #history:not(.hidden){overflow:hidden}
+#tripPanel #ftPassengerJourney:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;margin:0!important;padding:6px!important;gap:3px}
+#tripPanel #ftPassengerJourneyTitle{font-size:16px!important;margin:0!important;line-height:1.25;padding:0}
+#tripPanel #ftPassengerMap{flex:1;min-height:110px;height:auto!important}
+#tripPanel #ftPassengerMapNote{margin:0!important;font-size:11px;line-height:1.25}
+#tripPanel #ftPassengerQuick{display:flex;gap:6px;flex-shrink:0}
+#tripPanel #ftPassengerQuick button{margin:0;min-height:44px;padding:5px 8px;font-size:12px}
+#tripPanel #ftPassengerHelp{border-color:#e99b9b;color:#ffc8c8;background:#4a2023}
+#tripPanel #ftPassengerDetails{min-height:0;flex-shrink:0}
+#tripPanel #ftPassengerDetails>summary{list-style:none;cursor:pointer;background:#1b1b19;color:var(--gold);border:1px solid #e8c47777;border-radius:9px;min-height:44px;display:grid;place-items:center;font-size:14px;font-weight:bold}
+#tripPanel #ftPassengerDetails>summary::-webkit-details-marker{display:none}
+#tripPanel:not(.ft-journey-active) #ftPassengerDetails{flex:1;overflow:auto}
+#tripPanel:not(.ft-journey-active) #ftPassengerDetails>summary{display:none}
+#tripPanel.ft-journey-active #ftPassengerDetails[open]{position:absolute;inset:0;z-index:1100;background:#111315;border:1px solid #b99142;border-radius:12px;overflow:auto;overscroll-behavior:contain;padding:8px}
+#tripPanel.ft-journey-active #ftPassengerDetails[open]>summary{position:sticky;top:0;z-index:2;margin:0 0 6px}
+#tripPanel.ft-journey-active #ftPassengerDetails[open]>summary::after{content:"Volver al mapa ×";font-size:12px;color:#fff}
+#tripPanel #account:not(.hidden){padding:2px}
+#tripPanel #account>.card{padding:10px;margin:4px 0}
+@media(max-height:500px){body.ft-operational,body.ft-passenger-operational{overflow:auto;height:auto;min-height:100dvh}body.ft-operational main,body.ft-passenger-operational main{min-height:500px;height:100dvh;overflow:visible}}
+#tripPanel #ftTripOptionsStep>.rates{margin:5px 0;padding:6px 8px;border-radius:9px;box-shadow:none}
+#tripPanel #ftTripOptionsStep>.rates>summary{font-size:12px}
+#ftHome #ftGPSStatusMount:empty{display:none}
+@media(max-height:600px){#ftHome #ftRadioExtras>summary{font-size:10px}#ftHome .ft-map-tools #ftMapStatus{font-size:10px}#ftHome #ftDriverMapHeading{font-size:14px!important}#tripPanel .section-heading.compact h1{font-size:19px!important}}

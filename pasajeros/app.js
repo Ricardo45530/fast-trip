@@ -11,7 +11,7 @@ let teenRequests=[];
 let journeyKey='';
 let submittingTrip=false;
 let client,currentUser=null,profile=null,recovering=false,trips=[],cancelRequests=[],loading=false,poll=null,pickup=null,action=null,lastRender='',activeScreen='welcome';
-function screen(id){if(id!=='registration')passengerFlow.stopCamera();if(id==='registration'&&!passengerExperience.hasAcceptedTerms())id='terms';activeScreen=id;for(const name of ['welcome','terms','access','activate','registration','registrationPending','guide','daroWelcome','reset','tripPanel','playTest'])$(name)?.classList.toggle('hidden',name!==id);window.scrollTo(0,0);}
+function screen(id){document.body.classList.toggle('ft-passenger-operational',id==='tripPanel');if(id!=='registration')passengerFlow.stopCamera();if(id==='registration'&&!passengerExperience.hasAcceptedTerms())id='terms';activeScreen=id;for(const name of ['welcome','terms','access','activate','registration','registrationPending','guide','daroWelcome','reset','tripPanel','playTest'])$(name)?.classList.toggle('hidden',name!==id);window.scrollTo(0,0);}
 function tab(id){document.querySelectorAll('.tab-content').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('[data-tab]').forEach(x=>{if(x.dataset.tab===id)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});if(id==='history')for(const view of tripTracking.values())updateTripTracking(view);}
 function whatsapp(text){return 'https://wa.me/593963171259?text='+encodeURIComponent(text);}
 function errorText(error){if(!navigator.onLine)return 'Sin conexión. Revisa tu señal e intenta nuevamente.';if(error?.code==='23505')return 'Esta solicitud ya está registrada. Actualiza el estado antes de intentar otra vez.';return 'No pudimos completar la operación. Intenta nuevamente o contacta a DARO.';}
@@ -60,12 +60,14 @@ async function loadTrips(){
  if(t.error)throw t.error;
  if(teen.error)throw teen.error;teenRequests=teen.data||[];trips=(t.data||[]).map(x=>({...x,already_rated:!rated.error&&rated.data.some(r=>r.trip_id===x.id)}));cancelRequests=c.data||[];if(!fees.error){const pending=fees.data.filter(x=>x.status==='pending'),due=fees.data.filter(x=>x.status==='awaiting_collection');message('companyFeeNotice',pending.length?'Cargo de USD 1,00 para el próximo viaje. '+pending[0].reason:due.length?'Tienes '+due.length+' cargo(s) pendiente(s) de depósito a FAST TRIP. Consulta a DARO.':'');}await passengerFlow.refreshEta(trips);if(await passengerFlow.processTrips(trips))return;
  message('syncStatus',c.error?'Viajes actualizados. No se pudieron consultar las cancelaciones.':'Actualizado a las '+new Date().toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})+' · se actualiza cada '+tripRefreshInterval()/1000+' segundos');
- const journey=trips.find(t=>ACTIVE.includes(t.status));void syncNativePassengerTrip(journey).catch(()=>{});const newJourneyKey=journey?journey.id+':'+journey.status:'';if(newJourneyKey&&newJourneyKey!==journeyKey){tab('history');window.scrollTo(0,0);}journeyKey=newJourneyKey;$('tripPanel').classList.toggle('ft-journey-active',!!journey);setAssignedTripAppearance(journey);const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
+ const journey=trips.find(t=>ACTIVE.includes(t.status));void syncNativePassengerTrip(journey).catch(()=>{});const newJourneyKey=journey?journey.id+':'+journey.status:'';if(newJourneyKey&&newJourneyKey!==journeyKey){tab('history');window.scrollTo(0,0);}const previousJourney=journeyKey;journeyKey=newJourneyKey;$('tripPanel').classList.toggle('ft-journey-active',!!journey);const details=$('ftPassengerDetails');if(!journey)details.open=true;else if(newJourneyKey!==previousJourney)details.open=false;$('ftPassengerDetailsLabel').textContent=journey?.status==='accepted'?'Conductor, unidad y PIN':journey?'Detalles del viaje':'Mis viajes';$('ftPassengerQuick').hidden=!journey;$('ftPassengerShare').hidden=!journey||!['accepted','in_progress'].includes(journey.status);setAssignedTripAppearance(journey);const signature=JSON.stringify([trips,cancelRequests,teenRequests]);if(signature!==lastRender){lastRender=signature;renderTrips();}
  await refreshTripTracking();
  const active=trips.some(x=>ACTIVE.includes(x.status));$('sendBtn').disabled=active||submittingTrip;
  if(active)message('tripMessage','Ya tienes una solicitud activa. Consulta su estado en Mis viajes.');
  }catch(e){message('syncStatus',errorText(e)+' Se conserva la última información disponible.');}finally{loading=false;}
 }
+$('ftPassengerHelp').onclick=()=>{const t=trips.find(t=>ACTIVE.includes(t.status));if(t)openAction('panic',t);};
+$('ftPassengerShare').onclick=()=>{const t=trips.find(t=>ACTIVE.includes(t.status));if(t){const card=$('tripHistory').querySelector('.ft-assignment-card');if(card)shareTrip(t,card);}};
 function renderTrips(){
  const root=$('tripHistory');const activeTrip=trips.find(t=>ACTIVE.includes(t.status));for(const [id,view] of tripTracking){if(id!==activeTrip?.id){view.map.clear();tripTracking.delete(id);}}$('ftPassengerJourney').hidden=!activeTrip;root.replaceChildren();
  for(const request of teenRequests){const card=node('article',undefined,'card');card.append(node('h3','Solicitud de adolescente'),node('p',request.origin_text+' → '+request.destination_text),node('p',request.status==='authorized'?'Autorización recibida. Pendiente de verificación de Administración.':'Pendiente de autorización del representante por WhatsApp.'),node('p','Referencia: '+request.id,'fine'));root.append(card);}
@@ -101,7 +103,7 @@ function renderTrips(){
 const tripTracking = new Map();
 function clearTripTracking(){
  for(const view of tripTracking.values())view.map.clear();
- tripTracking.clear();$('ftPassengerJourney').hidden=true;$('tripPanel').classList.remove('ft-journey-active');setAssignedTripAppearance(null);
+ tripTracking.clear();$('ftPassengerJourney').hidden=true;$('ftPassengerQuick').hidden=true;$('ftPassengerDetails').open=true;$('tripPanel').classList.remove('ft-journey-active');setAssignedTripAppearance(null);
 }
 function addTripTracking(trip){
  if(typeof liveTripMap==='undefined')return;

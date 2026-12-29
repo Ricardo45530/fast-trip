@@ -1,0 +1,21 @@
+const assert=require('assert'),fs=require('fs'),vm=require('vm'),path=require('path');
+const base=path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(base,p),'utf8');
+const driver=read('conductor/index.html'),passenger=read('pasajeros/index.html'),css=read('assets/ft-compact-dashboard.css'),app=read('pasajeros/app.js');
+for(const id of ['ftRadioMount','ftMapEmergency','ftMapDisconnect','ftTripsDrawer','ftSettings','ftDriverMap','ftTripsPanel','privateDocs'])assert(driver.includes('id="'+id+'"'));
+for(const id of ['ftTripRouteStep','ftTripOptionsStep','ftPassengerDetails','ftPassengerMap','ftPassengerHelp','ftPassengerShare','tripPayment','destinationReference','tripPet','tripCargo','sendBtn'])assert(passenger.includes('id="'+id+'"'));
+assert(css.includes('height:100dvh'));assert(css.includes('#ftDriverMap{flex:1'));assert(css.includes('#ftPassengerMap{flex:1'));assert(app.includes("openAction('panic',t)"));
+assert(driver.includes("!window.ftRadioDriver?.isTalking?.()"));
+const els=new Map(),handlers={},state={valid:false,reported:0};
+const first={willValidate:true,checkValidity:()=>state.valid,reportValidity:()=>state.reported++};
+function element(id){return {id,hidden:false,scrollTop:0,textContent:'',onclick:null,contains:x=>x===first,querySelectorAll:()=>id==='ftTripRouteStep'?[first]:[],addEventListener:(name,cb)=>handlers[name]=cb};}
+const ids=['tripForm','ftTripRouteStep','ftTripOptionsStep','ftTripNext','ftTripBack','sendBtn','ftStepLabel'];
+for(const id of ids)els.set(id,element(id));
+const get=id=>els.get(id);
+vm.runInNewContext(read('assets/ft-compact-passenger.js'),{document:{getElementById:get},queueMicrotask:f=>f()});
+assert(!get('ftTripRouteStep').hidden);assert(get('ftTripOptionsStep').hidden);assert(get('sendBtn').hidden);
+get('ftTripNext').onclick();assert.equal(state.reported,1);assert(!get('ftTripRouteStep').hidden);
+state.valid=true;get('ftTripNext').onclick();assert(get('ftTripRouteStep').hidden);assert(!get('ftTripOptionsStep').hidden);assert(!get('sendBtn').hidden);
+handlers.invalid({target:first});assert(!get('ftTripRouteStep').hidden);
+get('ftTripNext').onclick();get('ftTripBack').onclick();assert(!get('ftTripRouteStep').hidden);
+get('ftTripNext').onclick();handlers.reset();assert(get('sendBtn').hidden);assert(!get('ftTripRouteStep').hidden);
+console.log('PASS: responsive dashboard structure, required route validation, step navigation, reset, radio and SOS controls retained.');
