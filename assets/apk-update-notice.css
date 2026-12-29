@@ -64,3 +64,5 @@
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
+
+.ft-apk-update.ft-apk-compact:not([hidden]){display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:5px;padding:4px 7px;margin:0 0 4px;font-size:12px;min-height:38px}.ft-apk-compact strong{font-size:12px;line-height:1.1}.ft-apk-compact .ft-apk-link{border:1px solid #a88345;border-radius:6px;padding:6px;color:#f4d18a;white-space:nowrap;font-size:12px}

@@ -13,6 +13,7 @@ public final class UpdateResultReceiver extends BroadcastReceiver {
         DirectUpdates.preferences(context).edit()
                 .putString("confirmation_version", intent.getStringExtra(DirectUpdateJob.EXTRA_VERSION))
                 .apply();
+        DirectUpdates.notifyAvailable(context,intent.getStringExtra(DirectUpdateJob.EXTRA_VERSION));
         if(status==PackageInstaller.STATUS_PENDING_USER_ACTION && intent.getBooleanExtra("explicit",false)) {
             Intent confirmation=intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if(DirectUpdates.launchInstaller(confirmation))return;

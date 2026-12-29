@@ -83,6 +83,9 @@ public class MainActivity extends Activity {
   if (trusted(uri)) return false;
 
   String scheme = uri.getScheme();
+  if("https".equals(scheme)&&"github.com".equals(uri.getHost())&&uri.getPath()!=null&&uri.getPath().matches("/Ricardo45530/fast-trip/releases/download/conductor-v[0-9]+\\.[0-9]+\\.[0-9]+/FAST-TRIP-Conductor\\.apk")){
+   if(DirectUpdates.requestInstall(this))return true;
+  }
   if (("https".equals(scheme) || "intent".equals(scheme))
       && "www.google.com".equals(uri.getEncodedAuthority())
       && "/maps/dir/".equals(uri.getEncodedPath())

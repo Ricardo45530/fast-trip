@@ -75,7 +75,7 @@ public final class DirectUpdateJob extends JobService {
         if (version == null) return;
         if (checkOnly || Build.VERSION.SDK_INT < 28 || !packages.canRequestPackageInstalls()) {
             DirectUpdates.preferences(this).edit().putString("confirmation_version", version).apply();
-            if(checkOnly)DirectUpdates.updateAvailable();
+            DirectUpdates.updateAvailable(this,version);
             return;
         }
 
@@ -106,6 +106,14 @@ public final class DirectUpdateJob extends JobService {
     }
 
     private String findNewVersion(ReleaseChannel channel, String installed) throws IOException, JSONException {
+        try {
+            ByteArrayOutputStream feed = new ByteArrayOutputStream();
+            transfer(new URL("https://raw.githubusercontent.com/"+ReleaseChannel.REPOSITORY+"/ft-update-feed/updates/"+channel.role+".json"),feed,4096);
+            JSONObject release=new JSONObject(new String(feed.toByteArray(),StandardCharsets.UTF_8));
+            String v=release.optString("version");
+            if(channel.role.equals(release.optString("role")) && ReleaseChannel.number(v)>ReleaseChannel.number(installed))return v;
+            if(channel.role.equals(release.optString("role")) && ReleaseChannel.number(v)==ReleaseChannel.number(installed))return null;
+        } catch(IOException|JSONException ignored) { /* fall back to the public release list */ }
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         transfer(new URL("https://api.github.com/repos/" + ReleaseChannel.REPOSITORY + "/releases?per_page=30"),
                 output, 1024 * 1024);
@@ -138,7 +146,7 @@ public final class DirectUpdateJob extends JobService {
     private static void transfer(URL url, OutputStream output, long maxBytes) throws IOException {
         for (int redirects = 0; redirects <= 3; redirects++) {
             String host = url.getHost();
-            if (!"https".equals(url.getProtocol()) || (!"github.com".equals(host) && !"api.github.com".equals(host)
+            if (!"https".equals(url.getProtocol()) || (!"github.com".equals(host) && !"api.github.com".equals(host) && !"raw.githubusercontent.com".equals(host)
                     && !"release-assets.githubusercontent.com".equals(host) && !"objects.githubusercontent.com".equals(host))) {
                 throw new IOException("Origen de descarga no autorizado");
             }
@@ -184,7 +192,7 @@ public final class DirectUpdateJob extends JobService {
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(getPackageName());
         params.setSize(file.length());
-        if(Build.VERSION.SDK_INT>=31)params.setRequireUserAction(explicit?PackageInstaller.SessionParams.USER_ACTION_REQUIRED:PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        if(Build.VERSION.SDK_INT>=31)params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = installer.createSession(params);
         boolean committed = false;
         try (PackageInstaller.Session session = installer.openSession(id)) {

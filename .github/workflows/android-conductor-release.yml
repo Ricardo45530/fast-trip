@@ -69,3 +69,21 @@ jobs:
           tag="conductor-v$version"
           gh release create "$tag" "$apk" --target "$GITHUB_SHA" --latest=false \
             --title "FAST TRIP Conductor $version" --notes "APK firmado de FAST TRIP Conductor para instalar directamente en Android."
+          # Publish the role-specific version only after the signed APK is uploaded.
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git fetch origin +refs/heads/ft-update-feed:refs/remotes/origin/ft-update-feed
+          git worktree add --detach "$RUNNER_TEMP/update-feed" origin/ft-update-feed
+          cd "$RUNNER_TEMP/update-feed"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin +refs/heads/ft-update-feed:refs/remotes/origin/ft-update-feed
+            git reset --hard origin/ft-update-feed
+            mkdir -p updates
+            printf '{"role":"conductor","version":"%s"}\n' "$version" > updates/conductor.json
+            git add updates/conductor.json
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "Publish conductor $version update feed"
+            if git push origin HEAD:ft-update-feed; then exit 0; fi
+            sleep 2
+          done
+          exit 1

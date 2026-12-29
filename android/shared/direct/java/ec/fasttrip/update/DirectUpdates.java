@@ -1,6 +1,11 @@
 package ec.fasttrip.update;
 
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.Manifest;
 import android.app.AlertDialog;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
@@ -23,12 +28,12 @@ import java.util.concurrent.TimeUnit;
 
 public final class DirectUpdates {
     private static final int UPDATE_JOB = 8391;
-    private static final int CHECK_JOB = 8392, INSTALL_JOB = 8393;
+    private static final int CHECK_JOB = 8392, INSTALL_JOB = 8393, AUTO_JOB = 8394;
     private static WeakReference<Activity> visibleActivity = new WeakReference<>(null);
     static volatile boolean appVisible;
     private static boolean dialogVisible;
     private static final Handler handler = new Handler(Looper.getMainLooper());
-    private static final long FOREGROUND_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final long FOREGROUND_MS = TimeUnit.MINUTES.toMillis(3);
     private static final Runnable foregroundCheck = new Runnable() {
         @Override public void run() {
             Activity a = visibleActivity.get();
@@ -61,7 +66,7 @@ public final class DirectUpdates {
                     .build());
         }
 
-        if (dialogVisible || journeyActive(activity)) { requestCheck(activity); return; }
+        if (dialogVisible || journeyActive(activity)) { requestCheck(activity); notifyAvailable(activity, preferences(activity).getString("confirmation_version","")); return; }
         if (Build.VERSION.SDK_INT >= 28 && activity.getPackageManager().canRequestPackageInstalls() && System.currentTimeMillis() < prefs.getLong("requested_install_until", 0)) {
             prefs.edit().remove("requested_install_until").apply();
             schedule(activity, INSTALL_JOB, "install");
@@ -134,7 +139,27 @@ public final class DirectUpdates {
         }
     }
 
-    static void updateAvailable() { Activity a=visibleActivity.get(); if(a!=null&&appVisible&&!a.isFinishing())a.runOnUiThread(()->showAvailable(a)); }
+    static void updateAvailable(Context context,String version) {
+        notifyAvailable(context,version);
+        Activity a=visibleActivity.get(); if(a!=null&&appVisible&&!a.isFinishing())a.runOnUiThread(()->showAvailable(a));
+    }
+    static void notifyAvailable(Context context,String version){
+        try {
+            String current=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;
+            if(ReleaseChannel.number(version)<=ReleaseChannel.number(current))return;
+            if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
+            NotificationManager nm=context.getSystemService(NotificationManager.class);
+            if(nm==null||!nm.areNotificationsEnabled())return;
+            String channel="fasttrip_updates";
+            if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(channel,"Actualizaciones FAST TRIP",NotificationManager.IMPORTANCE_DEFAULT));
+            Intent launch=context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+            if(launch==null)return;
+            PendingIntent open=PendingIntent.getActivity(context,8394,launch,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(context,channel):new Notification.Builder(context);
+            nm.notify(8394,b.setSmallIcon(context.getApplicationInfo().icon).setContentTitle("FAST TRIP · Actualización "+version)
+             .setContentText("Se instalará automáticamente cuando no estés en viaje o jornada.").setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build());
+        }catch(Exception ignored){}
+    }
     static boolean launchInstaller(Intent intent) { Activity a=visibleActivity.get(); if(a==null||!appVisible||a.isFinishing()||intent==null)return false; a.runOnUiThread(()->{try{a.startActivity(intent);}catch(Exception ignored){}});return true; }
     static boolean journeyActive(Context context) {
         String service;
@@ -158,5 +183,9 @@ public final class DirectUpdates {
     public static void pause() {
         appVisible = false;
         handler.removeCallbacks(foregroundCheck);
+        Activity a=visibleActivity.get();if(a!=null&&!journeyActive(a)){
+            PersistableBundle extra=new PersistableBundle();extra.putString("mode","background");
+            a.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(AUTO_JOB,new ComponentName(a,DirectUpdateJob.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(20000).setExtras(extra).build());
+        }
     }
 }
