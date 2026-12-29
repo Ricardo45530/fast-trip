@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+let source=fs.readFileSync(require('node:path').join(__dirname,'../assets/vehicle-brand.js'),'utf8');
+source=source.replace('window.FTVehicleBrand={','window.testPortrait={portraitAlpha,cleanPortraitPixels};window.FTVehicleBrand={');
+const context={window:{},Promise,Uint8ClampedArray,Float32Array,Math};vm.runInNewContext(source,context);
+const {portraitAlpha,cleanPortraitPixels}=context.window.testPortrait;
+const alpha=portraitAlpha(new Float32Array([0,.15,.24,.4,1,1,1,1,1]),3,3);
+assert.equal(alpha[0],0);assert.equal(alpha[1],0);assert.equal(alpha[2],0);assert(alpha[4]>100);
+const src=new Uint8ClampedArray([250,250,250,255,90,50,30,255,90,50,30,255]);
+const matte=new Uint8ClampedArray([0,0,0,100,0,0,0,255,0,0,0,255]);cleanPortraitPixels(src,matte,3,1);
+assert(src[0]<250);assert.equal(src[3],100);assert.deepEqual(Array.from(src.slice(4,8)),[90,50,30,255]);
+console.log('PASS weak edge discarded, contaminated edge recolored from opaque foreground, opaque face pixels unchanged.');

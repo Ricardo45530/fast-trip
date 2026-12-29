@@ -47,6 +47,38 @@ async function render(blob){
   return result.toDataURL('image/jpeg',.88);
  }finally{bitmap.close();}
 }
+// Portraits need a narrower, anti-aliased boundary than vehicles: retain the
+// opaque interior, contract uncertain contours and remove original background
+// colour from partially transparent edge pixels without generating facial pixels.
+function portraitAlpha(mask,w=N,h=N){
+ const out=new Uint8ClampedArray(w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=y*w+x,v=mask[i];let low=v;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const xx=x+dx,yy=y+dy;if(xx>=0&&xx<w&&yy>=0&&yy<h)low=Math.min(low,mask[yy*w+xx]);
+  }
+  const refined=.68*v+.32*low,t=Math.max(0,Math.min(1,(refined-.32)/.50));
+  out[i]=Math.round(255*t*t*(3-2*t));
+ }
+ return out;
+}
+function cleanPortraitPixels(pixels,matte,w,h){
+ const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+ const step=Math.max(1,Math.round(Math.max(w,h)/N));
+ const original=new Uint8ClampedArray(pixels);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=y*w+x,k=i*4,a=matte[k+3];pixels[k+3]=Math.round(original[k+3]*a/255);
+  if(a===0||a>=250)continue;
+  let best=-1;for(let radius=1;radius<=4&&best<0;radius++){
+   for(const [dx,dy] of dirs){const xx=x+dx*radius*step,yy=y+dy*radius*step;
+    if(xx<0||xx>=w||yy<0||yy>=h)continue;const j=(yy*w+xx)*4;
+    if(matte[j+3]>=250&&original[j+3]>=250){best=j;break;}
+   }
+  }
+  if(best>=0){const blend=Math.min(1,.75*(1-a/255)+.18);for(let c=0;c<3;c++)pixels[k+c]=Math.round(original[k+c]*(1-blend)+original[best+c]*blend);}
+ }
+ return pixels;
+}
 async function renderPortrait(blob,uniform=true){
  const bitmap=await createImageBitmap(blob);
  try {
@@ -56,13 +88,13 @@ async function renderPortrait(blob,uniform=true){
   const input=new window.ort.Tensor('float32',data,[1,3,N,N]),out=await session.run({[session.inputNames[0]]:input}),values=out[session.outputNames[0]].data;
   if(values.length!==N*N)throw Error('No se pudo reconocer el retrato.');
   let min=Infinity,max=-Infinity;for(const v of values){min=Math.min(min,v);max=Math.max(max,v);}if(!Number.isFinite(min)||max-min<.05)throw Error('No se detectó una persona con claridad.');
-  const mask=fillInterior(Float32Array.from(values,v=>(v-min)/(max-min)));
+  const mask=fillInterior(Float32Array.from(values,v=>(v-min)/(max-min))),alpha=portraitAlpha(mask);
   let left=N,top=N,right=0,bottom=0,solid=0;const mc=canvas(N,N),mctx=mc.getContext('2d'),img=mctx.createImageData(N,N);
-  for(let i=0;i<N*N;i++){const v=mask[i],x=i%N,y=Math.floor(i/N);if(v>.55){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);solid++;}img.data[i*4+3]=Math.round(Math.max(0,Math.min(1,(v-.12)/.70))*255);}
+  for(let i=0;i<N*N;i++){const v=mask[i],x=i%N,y=Math.floor(i/N);if(v>.55){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);solid++;}img.data[i*4+3]=alpha[i];}
   if(uniform&&(solid<N*N*.14||solid>N*N*.86||right-left<N*.32||bottom-top<N*.48||top<3))throw Error('Toma una selfie frontal que incluya la cabeza completa, hombros y pecho con camisa negra de cuello abotonado.');
   if(!uniform&&(solid<N*N*.08||solid>N*N*.95||right-left<N*.20||bottom-top<N*.25))throw Error('No se detectó el rostro y la silueta de la selfie con suficiente claridad. Revisa la foto original.');
   mctx.putImageData(img,0,0);
-  const cut=canvas(bitmap.width,bitmap.height),cctx=cut.getContext('2d');cctx.drawImage(bitmap,0,0);cctx.globalCompositeOperation='destination-in';cctx.drawImage(mc,0,0,cut.width,cut.height);
+  const cut=canvas(bitmap.width,bitmap.height),cctx=cut.getContext('2d',{willReadFrequently:true});cctx.drawImage(bitmap,0,0);const precise=canvas(cut.width,cut.height),pc=precise.getContext('2d',{willReadFrequently:true});pc.imageSmoothingQuality='high';pc.drawImage(mc,0,0,cut.width,cut.height);const rgba=cctx.getImageData(0,0,cut.width,cut.height),matte=pc.getImageData(0,0,cut.width,cut.height);cleanPortraitPixels(rgba.data,matte.data,cut.width,cut.height);cctx.putImageData(rgba,0,0);
   const W=900,H=1200,result=canvas(W,H),g=result.getContext('2d');
   const bg=g.createRadialGradient(W/2,650,70,W/2,650,740);bg.addColorStop(0,'#777577');bg.addColorStop(.62,'#28282b');bg.addColorStop(1,'#0a0a0b');g.fillStyle=bg;g.fillRect(0,0,W,H);
   g.save();g.shadowColor='#e9b54f';g.shadowBlur=18;g.fillStyle='#dcb452';g.fillRect(0,665,W,3);g.restore();

@@ -162,7 +162,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 </section>
 <section id="driverPanel" class="panel hidden"><h2>Panel conductor</h2><p id="driverStatus">Estado: Desconectado</p><button id="btnConectar">🟢 CONECTARSE</button><button id="btnDesconectar" class="secondary">🔴 DESCONECTARSE</button><p id="driverMessage" class="message"></p><a class="button" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">📞 Contactar administración por WhatsApp</a><p class="small">Abre el chat; para llamar, toca el icono de llamada dentro de WhatsApp.</p><button id="btnSalirConductor" class="secondary">Cerrar sesión</button></section>
 </main><footer>FAST TRIP · Guayaquil, Ecuador · Lo hacemos diferente</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/trip-maps.js?v=1"></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./assets/live-trip-map.js?v=3"></script><script src="./assets/vehicle-brand.js?v=3"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script src="./assets/ft-radio.js?v=8"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/trip-maps.js?v=1"></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./assets/live-trip-map.js?v=3"></script><script src="./assets/vehicle-brand.js?v=4"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script src="./assets/ft-radio.js?v=8"></script><script>
 'use strict';
 const SUPABASE_URL='https://ftiuzwwshcocvkvtdngm.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNcWc4KR76hOSqe9mvs9Tw_Vu4XOicE';
@@ -211,10 +211,10 @@ async function reviewPassengerRequest(request,decision,row){
    if(!window.FTVehicleBrand?.createPassengerPortrait)throw Error('Actualiza Administración para cargar el recorte de pasajeros.');
    corporate_photo=await window.FTVehicleBrand.createPassengerPortrait(await (await fetch(original.data.selfie_data_url)).blob());
    if(!validLegacyPhoto(corporate_photo)||corporate_photo.length>1500000)throw Error('No se pudo generar la fotografía corporativa.');
-   const preview=document.createElement('img');preview.alt='Vista previa de la foto corporativa del pasajero';preview.src=corporate_photo;preview.style.cssText='display:block;width:100%;max-width:230px;max-height:320px;object-fit:contain;border-radius:8px';feedback.after(preview);
-   feedback.textContent='Fondo FAST TRIP generado. Revisa que el rostro y la vestimenta no hayan cambiado.';
+   const preview=document.createElement('img');preview.alt='Vista previa de la foto corporativa del pasajero';preview.src=corporate_photo;preview.style.cssText='display:block;width:100%;max-width:520px;max-height:75vh;object-fit:contain;border-radius:8px';feedback.after(preview);
+   feedback.textContent='Fondo FAST TRIP generado. Revisa rostro, cabello, orejas, manos y hombros; no deben quedar halos ni restos del fondo original.';
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-   if(!confirm('¿Confirmas que el retrato corporativo conserva el rostro y la vestimenta de la selfie original?')){feedback.textContent='Aprobación pausada para revisar el retrato.';return;}
+   if(!confirm('¿Confirmas que el retrato conserva rostro y vestimenta originales y que todo el contorno está limpio, sin halos ni restos del fondo?')){feedback.textContent='Aprobación pausada para revisar el retrato.';return;}
   }catch(e){feedback.textContent='No se aprobó la solicitud: '+errorText(e);throw e;}
  }
  const {data,error}=await client.functions.invoke('review-passenger-registration',{body:{request_id:request.id,decision,corporate_photo,guardian_verified:request.registration_kind==='adolescent'&&decision==='approved'}});
@@ -555,9 +555,9 @@ async function ensureDriverBrand(profile,root){
   const value=await window.FTVehicleBrand.createPortrait(blob);
   if(!validLegacyPhoto(value)||value.length>1500000)throw Error('No se generó un retrato válido.');
   await requireAdmin();const result=await client.from('ft_driver_brand_photos').upsert({driver_id:profile.id,image_data_url:value,updated_at:new Date().toISOString()},{onConflict:'driver_id'});if(result.error)throw result.error;
-  await renderDriverCorporatePhoto(root,profile);note.textContent='Retrato corporativo generado. Confirma el rostro y la camisa antes de aprobar.';
+  await renderDriverCorporatePhoto(root,profile);note.textContent='Retrato corporativo generado. Confirma el rostro, la camisa y el contorno sin halos antes de aprobar.';
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  if(!confirm('¿Confirmas que el rostro se mantiene fiel a la selfie y que la camisa negra y los detalles dorados se ven correctamente?'))throw Error('Aprobación pausada. Revisa la versión corporativa.');
+  if(!confirm('¿Confirmas que el rostro es fiel a la selfie, la camisa y detalles dorados son correctos y el contorno está limpio?'))throw Error('Aprobación pausada. Revisa la versión corporativa.');
  }catch(e){note.textContent='Conductor no aprobado: '+errorText(e)+' Puedes cargar un retrato corporativo revisado.';throw e;}
 }
 function unitPhotoPaths(unit){
