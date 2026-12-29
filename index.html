@@ -67,7 +67,7 @@ body.ft-christmas .ft-season[data-season="christmas"]{min-height:clamp(200px,28v
 body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;content:"";inset:0 0 auto;height:12px;background:radial-gradient(circle,#fff4c3 0 2px,#e9b84b88 3px,transparent 7px) 0 0/24px 12px;animation:ft-garland 3s ease-in-out infinite}
 @keyframes ft-garland{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){body.ft-christmas .ft-season::before{animation:none}}
-</style><link rel="stylesheet" href="./assets/escena-navidad.css?v=1"></head><body><aside id="ft-season" class="ft-season" hidden aria-label="Saludo de temporada"><div class="ft-navidad-escena" aria-hidden="true"></div><strong id="ft-season-title"></strong><small id="ft-season-message"></small></aside><div class="ft-ecuador-flag" role="img" aria-label="Bandera del Ecuador ondeando">🇪🇨</div>
+</style><link rel="stylesheet" href="./assets/escena-navidad.css?v=1"><link rel="stylesheet" href="./assets/ft-photo-glint.css?v=1"></head><body><aside id="ft-season" class="ft-season" hidden aria-label="Saludo de temporada"><div class="ft-navidad-escena" aria-hidden="true"></div><strong id="ft-season-title"></strong><small id="ft-season-message"></small></aside><div class="ft-ecuador-flag" role="img" aria-label="Bandera del Ecuador ondeando">🇪🇨</div>
 <img src="logo fast trip.jpeg" alt="FAST TRIP" style="display:block;width:100%;max-width:700px;margin:auto">
 <main><h1>FAST TRIP</h1><p class="note">LO HACEMOS DIFERENTE</p><div class="line"></div>
 <section id="authPanel" class="panel"><h2>Acceso a FAST TRIP</h2><p><span class="button admin-account-label">Cuenta de administrador</span></p><form id="loginForm"><label>Correo electrónico<input id="loginEmail" type="email" autocomplete="email" required></label><label>Contraseña</label><div class="password-wrap"><input id="loginPassword" type="password" autocomplete="current-password" required><button type="button" class="toggle-password" data-target="loginPassword">👁️ Ver</button></div><button>Iniciar sesión</button></form><button id="forgotButton" type="button" class="secondary">Olvidé mi contraseña</button><p id="loginMessage" class="message" role="status"></p></section>
@@ -162,7 +162,7 @@ body.ft-christmas .ft-season[data-season="christmas"]::before{display:block;cont
 </section>
 <section id="driverPanel" class="panel hidden"><h2>Panel conductor</h2><p id="driverStatus">Estado: Desconectado</p><button id="btnConectar">🟢 CONECTARSE</button><button id="btnDesconectar" class="secondary">🔴 DESCONECTARSE</button><p id="driverMessage" class="message"></p><a class="button" href="https://wa.me/593963171259" target="_blank" rel="noopener noreferrer">📞 Contactar administración por WhatsApp</a><p class="small">Abre el chat; para llamar, toca el icono de llamada dentro de WhatsApp.</p><button id="btnSalirConductor" class="secondary">Cerrar sesión</button></section>
 </main><footer>FAST TRIP · Guayaquil, Ecuador · Lo hacemos diferente</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/trip-maps.js?v=1"></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./assets/live-trip-map.js?v=3"></script><script src="./assets/vehicle-brand.js?v=4"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script src="./assets/ft-radio.js?v=8"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./assets/trip-maps.js?v=1"></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="./assets/live-trip-map.js?v=3"></script><script src="./assets/vehicle-brand.js?v=5"></script><script src="./assets/vehicle-photo-code.js?v=4"></script><script src="./assets/ft-radio.js?v=8"></script><script>
 'use strict';
 const SUPABASE_URL='https://ftiuzwwshcocvkvtdngm.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNcWc4KR76hOSqe9mvs9Tw_Vu4XOicE';
@@ -211,7 +211,7 @@ async function reviewPassengerRequest(request,decision,row){
    if(!window.FTVehicleBrand?.createPassengerPortrait)throw Error('Actualiza Administración para cargar el recorte de pasajeros.');
    corporate_photo=await window.FTVehicleBrand.createPassengerPortrait(await (await fetch(original.data.selfie_data_url)).blob());
    if(!validLegacyPhoto(corporate_photo)||corporate_photo.length>1500000)throw Error('No se pudo generar la fotografía corporativa.');
-   const preview=document.createElement('img');preview.alt='Vista previa de la foto corporativa del pasajero';preview.src=corporate_photo;preview.style.cssText='display:block;width:100%;max-width:520px;max-height:75vh;object-fit:contain;border-radius:8px';feedback.after(preview);
+   const preview=document.createElement('img');preview.alt='Vista previa de la foto corporativa del pasajero';preview.dataset.ftCorporate='1';preview.src=corporate_photo;preview.style.cssText='display:block;width:100%;max-width:520px;max-height:75vh;object-fit:contain;border-radius:8px';feedback.after(preview);
    feedback.textContent='Fondo FAST TRIP generado. Revisa rostro, cabello, orejas, manos y hombros; no deben quedar halos ni restos del fondo original.';
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    if(!confirm('¿Confirmas que el retrato conserva rostro y vestimenta originales y que todo el contorno está limpio, sin halos ni restos del fondo?')){feedback.textContent='Aprobación pausada para revisar el retrato.';return;}
@@ -478,7 +478,7 @@ async function renderCorporateVehiclePhotos(root,unit){
    preview.replaceChildren();
    if(!validLegacyPhoto(value)){status.textContent='Pendiente de fondo corporativo';return;}
    status.textContent='Versión corporativa guardada';
-   const img=document.createElement('img');img.alt=label+(unit.unit_number?' · '+unit.unit_number:'');img.loading='lazy';img.style.cssText='display:block;width:100%;max-height:400px;object-fit:contain;border-radius:6px;background:#080808';preview.append(img);
+   const img=document.createElement('img');img.dataset.ftCorporate='1';img.alt=label+(unit.unit_number?' · '+unit.unit_number:'');img.loading='lazy';img.style.cssText='display:block;width:100%;max-height:400px;object-fit:contain;border-radius:6px;background:#080808';preview.append(img);
    if(unit.unit_number){if(window.FTVehiclePhotoCode?.assignedCode(unit.unit_number)){void window.FTVehiclePhotoCode.stamp(value,unit.unit_number).then(src=>{img.src=src;}).catch(()=>{status.textContent='No se pudo agregar el código QRZ a la foto. Actualiza el panel.';});}else status.textContent='Código QRZ no disponible para la fotografía.';}else img.src=value;
    const expand=action(preview,'Ampliar foto',()=>{const expanded=tile.style.gridColumn==='1 / -1';tile.style.gridColumn=expanded?'':'1 / -1';img.style.maxHeight=expanded?'400px':'80vh';expand.textContent=expanded?'Ampliar foto':'Reducir foto';});
   };
@@ -491,7 +491,7 @@ async function renderCorporateVehiclePhotos(root,unit){
     const url=URL.createObjectURL(file);let value;
     try{const image=new Image();image.src=url;await image.decode();const scale=Math.min(1,1200/Math.max(image.naturalWidth,image.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#080808';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);value=canvas.toDataURL('image/jpeg',.88);}finally{URL.revokeObjectURL(url);}
     if(!validLegacyPhoto(value)||value.length>1500000)throw new Error('La imagen es demasiado grande.');
-    if(!confirm('¿Confirmas que es el vehículo correcto y que esta foto conserva la placa y características de la unidad? La foto original no se modifica.'))return;
+    if(!confirm('¿Confirmas que es el vehículo correcto y que esta foto conserva la placa, las características de la unidad y el logo oficial con arco y línea dorados? La foto original no se modifica.'))return;
     status.textContent='Guardando...';const {error}=await client.from('ft_vehicle_brand_photos').upsert({vehicle_id:unit.id,view_name:slot,image_data_url:value,updated_at:new Date().toISOString()},{onConflict:'vehicle_id,view_name'});if(error)throw error;draw(value);
    }catch(e){status.textContent='No se pudo guardar: '+errorText(e);}finally{upload.value='';}
   });
@@ -532,7 +532,7 @@ async function renderDriverCorporatePhoto(root,profile){
  const title=document.createElement('strong');title.textContent='Foto corporativa del conductor';panel.append(title);
  const note=document.createElement('p');note.style.cssText='font-size:13px;line-height:1.4';note.textContent='Retrato de presentación FAST TRIP. La selfie original se conserva para verificar identidad.';panel.append(note);root.append(panel);
  const preview=document.createElement('div');panel.append(preview);
- const draw=value=>{preview.replaceChildren();if(!validLegacyPhoto(value)){preview.textContent='Pendiente de generar fondo y uniforme corporativos';return;}const img=document.createElement('img');img.alt='Foto corporativa FAST TRIP del conductor';img.src=value;img.loading='lazy';img.style.cssText='display:block;width:100%;max-width:300px;max-height:420px;object-fit:contain;border-radius:8px;background:#151515';preview.append(img);action(preview,'Ampliar foto',()=>{const expanded=img.style.maxWidth==='100%';img.style.maxWidth=expanded?'300px':'100%';img.style.maxHeight=expanded?'420px':'80vh';});};
+ const draw=value=>{preview.replaceChildren();if(!validLegacyPhoto(value)){preview.textContent='Pendiente de generar fondo y uniforme corporativos';return;}const img=document.createElement('img');img.dataset.ftCorporate='1';img.alt='Foto corporativa FAST TRIP del conductor';img.src=value;img.loading='lazy';img.style.cssText='display:block;width:100%;max-width:300px;max-height:420px;object-fit:contain;border-radius:8px;background:#151515';preview.append(img);action(preview,'Ampliar foto',()=>{const expanded=img.style.maxWidth==='100%';img.style.maxWidth=expanded?'300px':'100%';img.style.maxHeight=expanded?'420px':'80vh';});};
  try{await requireAdmin();const {data,error}=await client.from('ft_driver_brand_photos').select('image_data_url').eq('driver_id',profile.id).maybeSingle();if(error)throw error;draw(data?.image_data_url);}
  catch(e){note.textContent='No se pudo consultar la foto corporativa.';}
  const upload=document.createElement('input');upload.type='file';upload.accept='image/jpeg,image/png,image/webp';upload.hidden=true;panel.append(upload);action(panel,'Cargar foto corporativa',()=>upload.click());
@@ -540,7 +540,7 @@ async function renderDriverCorporatePhoto(root,profile){
   await requireAdmin();if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024)throw Error('Elige JPG, PNG o WEBP de hasta 8 MB.');
   const img=await createImageBitmap(file);const scale=Math.min(1,1200/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,canvas.width,canvas.height);img.close();const value=canvas.toDataURL('image/jpeg',.88);
   if(!validLegacyPhoto(value)||value.length>1500000)throw Error('Imagen demasiado grande.');
-  if(!confirm('¿Confirmas que la fotografía corporativa corresponde a esta persona y conserva sus rasgos?'))return;
+  if(!confirm('¿Confirmas que la fotografía corporativa corresponde a esta persona, conserva sus rasgos y lleva el logo oficial con arco y línea dorados?'))return;
   const {error}=await client.from('ft_driver_brand_photos').upsert({driver_id:profile.id,image_data_url:value,updated_at:new Date().toISOString()},{onConflict:'driver_id'});if(error)throw error;draw(value);note.textContent='Foto corporativa guardada. La original permanece privada.';
  }catch(e){note.textContent=errorText(e);}finally{upload.value='';}});
 }
@@ -585,7 +585,7 @@ async function renderPassengerGallery(){
     if(result.error){note.textContent='Error al consultar foto: '+errorText(result.error);return false;}
     const value=result.data?.image_data_url;
     if(!validLegacyPhoto(value)){note.textContent='Sin fotografía corporativa registrada.';return false;}
-    const img=document.createElement('img');img.className='passenger-portrait';img.alt='Foto corporativa de '+(passenger.full_name||'pasajero');
+    const img=document.createElement('img');img.className='passenger-portrait';img.dataset.ftCorporate='1';img.alt='Foto corporativa de '+(passenger.full_name||'pasajero');
     img.style.cssText='display:block;width:100%;max-height:440px;object-fit:contain;border-radius:8px;background:#080808;margin:10px auto';img.onload=()=>{note.textContent='Foto corporativa disponible';};img.onerror=()=>{note.textContent='No se pudo mostrar la imagen; vuelve a pulsar Ver fotografía.';};img.src=value;card.insertBefore(img,card.querySelector('button'));return true;
    }
    action(card,'Ver fotografía',async()=>{await showPhoto();});
@@ -625,7 +625,7 @@ async function renderProfiles(role){
    if(role==='passenger'&&p.status==='approved'){
     const {data:portrait,error:portraitError}=await client.from('ft_passenger_brand_photos').select('image_data_url').eq('passenger_id',p.id).maybeSingle();
     if(!portraitError&&validLegacyPhoto(portrait?.image_data_url)){
-     const photo=document.createElement('img');photo.alt='Foto corporativa del pasajero';photo.src=portrait.image_data_url;photo.loading='lazy';photo.style.cssText='display:block;width:100%;max-width:250px;max-height:330px;object-fit:contain;border-radius:8px;margin:10px 0';r.append(photo);
+     const photo=document.createElement('img');photo.dataset.ftCorporate='1';photo.alt='Foto corporativa del pasajero';photo.src=portrait.image_data_url;photo.loading='lazy';photo.style.cssText='display:block;width:100%;max-width:250px;max-height:330px;object-fit:contain;border-radius:8px;margin:10px 0';r.append(photo);
      action(r,'Ampliar foto corporativa',()=>{const large=photo.style.maxWidth==='100%';photo.style.maxWidth=large?'250px':'100%';photo.style.maxHeight=large?'330px':'80vh';});
     }else entry(r,['Foto corporativa del pasajero pendiente.']);
    }
@@ -1284,6 +1284,6 @@ init().catch(e=>say('loginMessage','Error de inicio: '+errorText(e)));
 </script>
 <script id="ft-cinematic-script">
 (()=>{const b=document.getElementById('ft-season'),c=document.createElement('canvas');c.setAttribute('aria-hidden','true');b.prepend(c);const g=c.getContext('2d');if(!g)return;let w=0,h=0,frame=0;const reduced=matchMedia('(prefers-reduced-motion: reduce)');const dots=Array.from({length:55},(_,i)=>({x:Math.random(),y:Math.random(),r:1+Math.random()*4,p:Math.random()*6.28}));function draw(t){frame=0;if(b.hidden||document.hidden)return;const d=Math.min(devicePixelRatio||1,2),nw=b.clientWidth,nh=b.clientHeight;if(w!==nw||h!==nh){w=nw;h=nh;c.width=w*d;c.height=h*d;g.setTransform(d,0,0,d,0,0)}g.clearRect(0,0,w,h);const time=reduced.matches?2:t/1000;for(const q of dots){const x=q.x*w,y=b.dataset.season==='christmas'?((q.y+time*(.018+q.r*.007))%1)*h:q.y*h;const a=.18+.35*(1+Math.sin(time*.8+q.p))/2;const glow=g.createRadialGradient(x,y,0,x,y,q.r*5);glow.addColorStop(0,'rgba(255,222,153,'+a+')');glow.addColorStop(1,'rgba(255,195,90,0)');g.fillStyle=glow;g.fillRect(x-q.r*5,y-q.r*5,q.r*10,q.r*10)}if(b.dataset.season==='newyear'){for(let k=0;k<3;k++){const phase=(time*.23+k*.33)%1,x=w*(.13+k*.37),y=h*(.22+(k%2)*.25);for(let j=0;j<32;j++){const angle=j*Math.PI/16+k;const radius=phase*Math.min(w*.12,h*.65);const px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius+phase*phase*22;g.strokeStyle='rgba(255,215,145,'+(1-phase)*.65+')';g.beginPath();g.moveTo(px,py);g.lineTo(px-Math.cos(angle)*8,py-Math.sin(angle)*8);g.stroke()}}}if(!reduced.matches)frame=requestAnimationFrame(draw)}function start(){if(!frame&&!b.hidden&&!document.hidden)frame=requestAnimationFrame(draw)}new MutationObserver(start).observe(b,{attributes:true,attributeFilter:['hidden','data-season']});document.addEventListener('visibilitychange',start);window.addEventListener('resize',start);start()})();
-</script><script>window.ftCanAutoRefresh=()=>!recoveryMode&&document.getElementById('adminPanel').classList.contains('hidden');</script><script src="./assets/ft-auto-refresh.js?v=1"></script></body></html>
+</script><script>window.ftCanAutoRefresh=()=>!recoveryMode&&document.getElementById('adminPanel').classList.contains('hidden');</script><script src="./assets/ft-auto-refresh.js?v=1"></script><script src="./assets/ft-photo-glint.js?v=1"></script></body></html>
 
 

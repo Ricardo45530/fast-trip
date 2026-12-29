@@ -18,11 +18,11 @@ export async function crearFotoCorporativa(recorteUrl, numeroUnidad, opciones = 
   c.fillStyle=fondo;c.fillRect(0,0,w,h);
   c.strokeStyle='#b9923f';c.lineWidth=7;
   for(let i=0;i<3;i++){c.beginPath();c.ellipse(540,570,470+i*35,240+i*45,-.18,Math.PI,Math.PI*2);c.stroke();}
-  c.fillStyle='#d8b85f';c.textAlign='center';c.font='bold 76px Arial';c.fillText('FAST',400,135);
-  c.fillStyle='#d7d7d7';c.fillText('TRIP',685,135);
-  c.fillStyle='#e4c779';c.font='bold 28px Arial';c.fillText('LO HACEMOS DIFERENTE',540,190);
-  const maxW=960,maxH=660,scale=Math.min(maxW/foto.width,maxH/foto.height);
-  c.drawImage(foto,540-foto.width*scale/2,220+(maxH-foto.height*scale)/2,foto.width*scale,foto.height*scale);
+  const logo=await cargar(new URL('./ft-corporate-logo.png',import.meta.url).href);
+  const logoW=w*.67,logoH=logoW*logo.naturalHeight/logo.naturalWidth;
+  c.drawImage(logo,(w-logoW)/2,8,logoW,logoH);
+  const maxW=960,maxH=640,scale=Math.min(maxW/foto.width,maxH/foto.height);
+  c.drawImage(foto,540-foto.width*scale/2,240+(maxH-foto.height*scale)/2,foto.width*scale,foto.height*scale);
   c.fillStyle='#0b0b0b';c.fillRect(0,900,w,180);
   c.strokeStyle='#c69c42';c.lineWidth=5;c.beginPath();c.moveTo(0,900);c.lineTo(w,900);c.stroke();
   c.fillStyle='#e5c16b';c.font='bold 90px Arial';c.fillText(numeroUnidad,540,1010);

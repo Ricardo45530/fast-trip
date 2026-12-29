@@ -1,0 +1,6 @@
+/* No full-screen flashes: isolated glints remain within the logo's golden lines. */
+.ft-photo-wrap{display:block;position:relative;max-width:100%;min-width:0}
+.ft-photo-glint[hidden]{display:none!important}
+.ft-photo-glint{position:absolute;z-index:1;pointer-events:none;overflow:hidden;mask-size:100% 100%;mask-repeat:no-repeat;-webkit-mask-size:100% 100%;-webkit-mask-repeat:no-repeat;background:linear-gradient(105deg,transparent 42%,rgba(255,205,73,.38) 47%,rgba(255,255,228,.95) 50%,rgba(255,211,101,.52) 53%,transparent 58%);background-size:280% 100%;background-position:150% 0;animation:ftGoldGlint 5.2s ease-in-out infinite;mix-blend-mode:screen;border-radius:8px}
+@keyframes ftGoldGlint{0%,20%{background-position:150% 0;opacity:0}25%{opacity:.85}65%{background-position:-70% 0;opacity:.85}70%,100%{background-position:-70% 0;opacity:0}}
+@media(prefers-reduced-motion:reduce){.ft-photo-glint{animation:none;opacity:0}}

@@ -5,6 +5,8 @@ const RUNTIME='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 const MODEL='https://huggingface.co/nfa04/u2netp-onnx/resolve/main/u2netp.onnx';
 const HASH='309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8';
 const N=320;let sessionPromise=null;let queue=Promise.resolve();
+const LOGO_URL=typeof document!=='undefined'?new URL('ft-corporate-logo.png',document.currentScript?.src||location.href).href:'ft-corporate-logo.png';let markPromise;
+async function drawCorporateLogo(g,w,ratio,top){if(!markPromise)markPromise=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>{markPromise=null;reject(Error('No se pudo cargar el logo corporativo'));};img.src=LOGO_URL;});const mark=await markPromise,dw=w*ratio,dh=dw*mark.naturalHeight/mark.naturalWidth;g.drawImage(mark,(w-dw)/2,top,dw,dh);}
 function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 function loadRuntime(){if(window.ort)return Promise.resolve();return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=RUNTIME+'ort.min.js';s.crossOrigin='anonymous';s.onload=resolve;s.onerror=()=>{s.remove();reject(new Error('No se pudo iniciar el recorte automático. Revisa tu conexión.'));};document.head.append(s);});}
 function getSession(){if(!sessionPromise)sessionPromise=(async()=>{
@@ -39,8 +41,7 @@ async function render(blob){
   const bg=g.createRadialGradient(W/2,650,50,W/2,650,770);bg.addColorStop(0,'#39352f');bg.addColorStop(.65,'#171719');bg.addColorStop(1,'#080809');g.fillStyle=bg;g.fillRect(0,0,W,H);
   const floor=g.createLinearGradient(0,850,0,H);floor.addColorStop(0,'#302b28');floor.addColorStop(1,'#111113');g.fillStyle=floor;g.fillRect(0,850,W,350);
   g.save();g.shadowColor='#edb64b';g.shadowBlur=18;g.fillStyle='#e6b650';g.fillRect(0,846,W,3);g.restore();
-  g.textAlign='center';g.font='italic 900 85px Arial, sans-serif';const gold=g.createLinearGradient(0,65,0,155);gold.addColorStop(0,'#fff0b0');gold.addColorStop(.5,'#c08a2e');gold.addColorStop(1,'#f2d28a');g.fillStyle=gold;g.fillText('FAST',W*.31,155);const silver=g.createLinearGradient(0,65,0,155);silver.addColorStop(0,'#fff');silver.addColorStop(.5,'#aaa');silver.addColorStop(1,'#e7e7e7');g.fillStyle=silver;g.fillText('TRIP',W*.68,155);
-  g.font='italic 25px Arial, sans-serif';g.fillStyle='#eee9e2';g.fillText('LO HACEMOS DIFERENTE',W/2,202);
+  await drawCorporateLogo(g,W,.76,16);
   const sx=Math.max(0,Math.floor((left-5)*cut.width/N)),sy=Math.max(0,Math.floor((top-5)*cut.height/N)),ex=Math.min(cut.width,Math.ceil((right+6)*cut.width/N)),ey=Math.min(cut.height,Math.ceil((bottom+6)*cut.height/N));const sw=ex-sx,sh=ey-sy,scale=Math.min(820/sw,770/sh),dw=sw*scale,dh=sh*scale;
   g.save();g.fillStyle='rgba(0,0,0,.65)';g.filter='blur(20px)';g.beginPath();g.ellipse(W/2,1000,dw*.46,34,0,0,Math.PI*2);g.fill();g.restore();
   g.drawImage(cut,sx,sy,sw,sh,(W-dw)/2,1000-dh,dw,dh);
@@ -98,7 +99,7 @@ async function renderPortrait(blob,uniform=true){
   const W=900,H=1200,result=canvas(W,H),g=result.getContext('2d');
   const bg=g.createRadialGradient(W/2,650,70,W/2,650,740);bg.addColorStop(0,'#777577');bg.addColorStop(.62,'#28282b');bg.addColorStop(1,'#0a0a0b');g.fillStyle=bg;g.fillRect(0,0,W,H);
   g.save();g.shadowColor='#e9b54f';g.shadowBlur=18;g.fillStyle='#dcb452';g.fillRect(0,665,W,3);g.restore();
-  g.textAlign='center';g.font='italic 900 83px Arial,sans-serif';const gold=g.createLinearGradient(0,65,0,155);gold.addColorStop(0,'#fff1b5');gold.addColorStop(.5,'#a87824');gold.addColorStop(1,'#e9c56e');g.fillStyle=gold;g.fillText('FAST',W*.31,150);const silver=g.createLinearGradient(0,65,0,155);silver.addColorStop(0,'#fff');silver.addColorStop(.5,'#a2a2a2');silver.addColorStop(1,'#eee');g.fillStyle=silver;g.fillText('TRIP',W*.68,150);g.font='italic 24px Arial,sans-serif';g.fillStyle='#eee9e2';g.fillText('LO HACEMOS DIFERENTE',W/2,196);
+  await drawCorporateLogo(g,W,.69,10);
   // Portrait uses the original real head and shirt pixels. The gold motif is a graphic added only low on the shirt.
   const sx=Math.max(0,Math.floor((left-3)*cut.width/N)),sy=Math.max(0,Math.floor((top-3)*cut.height/N)),ex=Math.min(cut.width,Math.ceil((right+4)*cut.width/N)),ey=Math.min(cut.height,Math.ceil((bottom+4)*cut.height/N));
   const sw=ex-sx,sh=ey-sy,scale=Math.min(W/sw,975/sh),dw=sw*scale,dh=sh*scale,dx=(W-dw)/2,dy=H-dh;
