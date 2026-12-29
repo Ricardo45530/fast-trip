@@ -22,6 +22,9 @@ public class JourneyLocationService extends Service implements LocationListener 
  public static boolean radioRunning(){JourneyRadio r=radio;return r!=null&&r.running();}
  public static String radioIdentity(){JourneyRadio r=radio;return r==null?"":r.identity();}
  public static boolean radioReady(){JourneyRadio r=radio;return r!=null&&r.ready();}
+ public static String radioStartTransmission(boolean urgent){JourneyRadio r=radio;return r==null?"channel":r.startTransmission(urgent);}
+ public static String radioTransmissionState(){JourneyRadio r=radio;return r==null?"channel":r.transmissionState();}
+ public static void radioStopTransmission(){JourneyRadio r=radio;if(r!=null)r.stopTransmission();}
  public static void radioTalking(boolean active){JourneyRadio r=radio;if(r!=null)r.talking(active);}
  private void stopRadio(){JourneyRadio r=radio;radio=null;if(r!=null)r.stop();}
  public static boolean pausedByUser(){return pausedByUser;}

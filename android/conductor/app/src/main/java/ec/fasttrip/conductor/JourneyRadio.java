@@ -3,6 +3,8 @@ package ec.fasttrip.conductor;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.os.SystemClock;
 import android.util.Base64;
 import org.json.*;
@@ -11,7 +13,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Journey-scoped receive-only private radio. No microphone, files or persistent audio. */
+/** Journey-scoped private two-way radio. Microphone only during explicit foreground transmission; no files or persistent audio. */
 final class JourneyRadio {
  private static final String HOST="ftiuzwwshcocvkvtdngm.supabase.co";
  private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
@@ -23,7 +25,10 @@ final class JourneyRadio {
  private volatile String access;
  private final String api,radioToken;
  private volatile long lastAuthorized=0;
- private WebSocket socket;
+ private volatile WebSocket socket;
+ private volatile String txTopic="",txJoin="",txState="idle";
+ private volatile AudioRecord recorder;
+ private final AtomicLong txGeneration=new AtomicLong();
  private boolean open=false;
  private long lastHeartbeat=0,lastPacket=0;
  private AudioTrack audio;
@@ -36,6 +41,66 @@ final class JourneyRadio {
  String identity(){return radioToken;}
  boolean matches(String id){return radioToken.equals(id);}
  void refresh(String next){if(next==null||next.equals(access)||closed)return;access=next;enqueue(()->{if(open)for(String t:new ArrayList<>(joined))send(t,"access_token",json("access_token",access),nextRef(),joins.get(t));});}
+ String transmissionState(){return txState;}
+ synchronized String startTransmission(boolean urgent){
+  if(!ready()||txTopic.isEmpty())return "channel";
+  if("opening".equals(txState)||"talking".equals(txState))return txState;
+  final long generation=txGeneration.incrementAndGet();
+  final String channel=txTopic,join=txJoin;
+  final WebSocket ws=socket;
+  txState="opening";talking(true);
+  new Thread(()->capture(generation,channel,join,ws,urgent),"FAST-Radio-Mic").start();
+  return "opening";
+ }
+ synchronized void stopTransmission(){
+  txGeneration.incrementAndGet();txState="idle";talking(false);
+  AudioRecord r=recorder;if(r!=null)try{r.stop();}catch(Exception ignored){}
+ }
+ private boolean canTransmit(long g,String channel,WebSocket ws){
+  return txGeneration.get()==g&&ready()&&ws!=null&&ws==socket&&channel.equals(txTopic);
+ }
+ private void capture(long g,String channel,String join,WebSocket ws,boolean urgent){
+  AudioRecord input=null;String end="idle";
+  try{
+   if(!canTransmit(g,channel,ws)){end="channel";return;}
+   int min=AudioRecord.getMinBufferSize(8000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
+   if(min<=0){end="unavailable";return;}
+   input=new AudioRecord(MediaRecorder.AudioSource.MIC,8000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,6400));
+   synchronized(this){
+    if(!canTransmit(g,channel,ws)){end="channel";return;}
+    if(input.getState()!=AudioRecord.STATE_INITIALIZED){end="unavailable";return;}
+    recorder=input;input.startRecording();
+    if(input.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING){end="unavailable";return;}
+    txState="talking";
+   }
+   final String id=UUID.randomUUID().toString();long deadline=SystemClock.elapsedRealtime()+30000;
+   byte[] frame=new byte[3200];int pos=0,seq=0;
+   while(canTransmit(g,channel,ws)&&SystemClock.elapsedRealtime()<deadline){
+    int n=input.read(frame,pos,frame.length-pos);
+    if(n<=0){end="unavailable";break;}
+    pos+=n;if(pos<frame.length)continue;pos=0;
+    if(!canTransmit(g,channel,ws))break;
+    if(ws.queueSize()>24000){end="channel";break;}
+    JSONObject voice=json("turn",id,"seq",seq++,"priority",urgent,"sender","driver","data",Base64.encodeToString(frame,Base64.NO_WRAP));
+    if(!ws.send(json("topic",channel,"event","broadcast","payload",json("type","broadcast","event","ft_voice","payload",voice),"ref",nextRef(),"join_ref",join).toString())){end="channel";break;}
+   }
+   Arrays.fill(frame,(byte)0);
+   if(!canTransmit(g,channel,ws))end="channel";
+  }catch(SecurityException e){end="permission";}catch(Exception e){end="unavailable";}
+  finally{
+   synchronized(this){
+    if(recorder==input)recorder=null;
+    if(input!=null){try{input.stop();}catch(Exception ignored){}try{input.release();}catch(Exception ignored){}}
+    if(txGeneration.get()==g){txState=end;talking(false);}
+   }
+  }
+ }
+ private void updateReady(){
+  ready=!joined.isEmpty();
+  String next=ready?joined.iterator().next():"";
+  if(!next.equals(txTopic)&&("opening".equals(txState)||"talking".equals(txState)))stopTransmission();
+  txJoin=ready?joins.get(next):"";txTopic=next;
+ }
  void talking(boolean value){talking=value;if(value)enqueue(this::releaseAudio);}
  void start(){worker.scheduleWithFixedDelay(this::tick,0,5,TimeUnit.SECONDS);}
  private void enqueue(Runnable r){if(!closed)try{worker.execute(()->{if(!closed)try{r.run();}catch(Exception ignored){}});}catch(RejectedExecutionException ignored){}}
@@ -56,7 +121,7 @@ final class JourneyRadio {
    @Override public void onFailure(WebSocket ws,Throwable failure,Response response){enqueue(()->{if(ws==socket)resetSocket();});}
   });
  }
- private void resetSocket(){WebSocket old=socket;socket=null;open=false;ready=false;joins.clear();joined.clear();releaseAudio();if(old!=null)old.cancel();}
+ private void resetSocket(){stopTransmission();txTopic="";txJoin="";WebSocket old=socket;socket=null;open=false;ready=false;joins.clear();joined.clear();releaseAudio();if(old!=null)old.cancel();}
  private void tick(){
   if(closed)return;
   try{
@@ -79,7 +144,7 @@ final class JourneyRadio {
      JSONObject config=json("private",true,"broadcast",json("ack",false,"self",false),"presence",json("enabled",false),"postgres_changes",new JSONArray());
      send(t,"phx_join",json("config",config,"access_token",access),ref,ref);
     }
-    ready=!joined.isEmpty();
+    updateReady();
     if(lastPacket!=0&&SystemClock.elapsedRealtime()-lastPacket>1000)releaseAudio();
    }
   }catch(Exception ignored){ready=false;lastAuthorized=0;resetSocket();}
@@ -88,9 +153,9 @@ final class JourneyRadio {
   try{
    JSONObject m=new JSONObject(text);String t=m.optString("topic"),event=m.optString("event");JSONObject p=m.optJSONObject("payload");
    if("phx_reply".equals(event)&&joins.containsKey(t)&&Objects.equals(joins.get(t),m.optString("ref"))){
-    if(p!=null&&"ok".equals(p.optString("status")))joined.add(t);else{joins.remove(t);joined.remove(t);}ready=!joined.isEmpty();return;
+    if(p!=null&&"ok".equals(p.optString("status")))joined.add(t);else{joins.remove(t);joined.remove(t);}updateReady();return;
    }
-   if("phx_error".equals(event)||"phx_close".equals(event)){joins.remove(t);joined.remove(t);ready=!joined.isEmpty();return;}
+   if("phx_error".equals(event)||"phx_close".equals(event)){joins.remove(t);joined.remove(t);updateReady();return;}
    if(SystemClock.elapsedRealtime()-received>=700||!ready()||talking||!joined.contains(t)||!"broadcast".equals(event)||p==null||!"ft_voice".equals(p.optString("event")))return;
    JSONObject voice=p.optJSONObject("payload");if(voice==null||!"admin".equals(voice.optString("sender")))return;
    String id=voice.optString("turn"),data=voice.optString("data");int seq=voice.optInt("seq",-1);boolean urgent=voice.optBoolean("priority");
@@ -111,5 +176,5 @@ final class JourneyRadio {
   }catch(Exception ignored){releaseAudio();}
  }
  private void releaseAudio(){if(audio!=null){try{audio.pause();audio.flush();audio.release();}catch(Exception ignored){}audio=null;}turn="";topic="";lastSeq=-1;lastPacket=0;priority=false;}
- void stop(){closed=true;ready=false;lastAuthorized=0;talking=false;try{worker.execute(()->{resetSocket();http.dispatcher().executorService().shutdown();http.connectionPool().evictAll();});}catch(RejectedExecutionException ignored){}worker.shutdown();}
+ void stop(){stopTransmission();closed=true;ready=false;lastAuthorized=0;talking=false;try{worker.execute(()->{resetSocket();http.dispatcher().executorService().shutdown();http.connectionPool().evictAll();});}catch(RejectedExecutionException ignored){}worker.shutdown();}
 }

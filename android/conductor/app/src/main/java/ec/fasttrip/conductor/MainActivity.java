@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
  private static final int CHOOSE_PHOTO = 41;
  private static final String[] PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"};
  private WebView web;
- private boolean foreground=false;
+ private volatile boolean foreground=false;
  private boolean notificationAsked=false;
  private class LocationBridge {
   @android.webkit.JavascriptInterface public void announce(String key,String text){runOnUiThread(()->{if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))ec.fasttrip.background.TripAudio.announce(MainActivity.this,key,text);});}
@@ -42,6 +42,18 @@ public class MainActivity extends Activity {
   @android.webkit.JavascriptInterface public String radioIdentity(){return JourneyLocationService.radioIdentity();}
   @android.webkit.JavascriptInterface public boolean radioReady(){return JourneyLocationService.radioReady();}
   @android.webkit.JavascriptInterface public void radioConnect(String id){runOnUiThread(()->{if(JourneyLocationService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))&&id!=null&&id.matches("[0-9a-f-]{36}")){try{startService(new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.RADIO_CONNECT).putExtra("radioToken",id));}catch(Exception ignored){}}});}
+  @android.webkit.JavascriptInterface public String radioStartTransmission(boolean urgent){
+   if(!foreground)return "channel";
+   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+    runOnUiThread(()->{if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},45);});
+    return "permission";
+   }
+   // Validate the trusted page and foreground again on the Activity's UI thread.
+   runOnUiThread(()->{if(foreground&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))JourneyLocationService.radioStartTransmission(urgent);});
+   return "opening";
+  }
+  @android.webkit.JavascriptInterface public String radioTransmissionState(){return JourneyLocationService.radioTransmissionState();}
+  @android.webkit.JavascriptInterface public void radioStopTransmission(){JourneyLocationService.radioStopTransmission();runOnUiThread(JourneyLocationService::radioStopTransmission);}
   @android.webkit.JavascriptInterface public void radioTalking(boolean active){runOnUiThread(()->{if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))JourneyLocationService.radioTalking(active);});}
   @android.webkit.JavascriptInterface public void radioStop(){runOnUiThread(()->{if(JourneyLocationService.running()&&web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl())))try{startService(new Intent(MainActivity.this,JourneyLocationService.class).setAction(JourneyLocationService.RADIO_STOP));}catch(Exception ignored){}});}
   @android.webkit.JavascriptInterface public boolean pausedByUser(){return JourneyLocationService.pausedByUser();}
@@ -161,7 +173,7 @@ public class MainActivity extends Activity {
  }
 
  @Override protected void onPause() {
-  foreground=false;ec.fasttrip.background.TripMonitor.foreground=false;JourneyLocationService.radioTalking(false);DirectUpdates.pause();
+  foreground=false;ec.fasttrip.background.TripMonitor.foreground=false;JourneyLocationService.radioStopTransmission();JourneyLocationService.radioTalking(false);DirectUpdates.pause();
   if(web!=null&&web.getUrl()!=null&&trusted(Uri.parse(web.getUrl()))) web.evaluateJavascript("window.ftRadioDriver?.cancelRecording?.()",null);
   super.onPause();
  }

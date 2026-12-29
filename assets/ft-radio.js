@@ -10,11 +10,13 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  const micCheck=role==='driver'?q('mic-check'):null;
  const target=el('select');target.setAttribute('aria-label','Destinatario de radio');q('target').append(target);
  if(role==='driver'){target.hidden=true;q('target').append(el('p','Canal: Administración'));}
- let token=null,authorized=false,pollBusy=false,lastPoll=0,pageClosed=false,checking=false,permissionVerified=false,issue='',wanted=false,talking=false,run=0,stream=null,source=null,processor=null,mute=null,ctx=null,soundOn=false,timer=null,turnId=null,seq=0,tx=[],rx=null,rxTimer=null,playAt=0;
+ let nativeTx=false,nativeTxStarted=0;let token=null,authorized=false,pollBusy=false,lastPoll=0,pageClosed=false,checking=false,permissionVerified=false,issue='',wanted=false,talking=false,run=0,stream=null,source=null,processor=null,mute=null,ctx=null,soundOn=false,timer=null,turnId=null,seq=0,tx=[],rx=null,rxTimer=null,playAt=0;
  const peers=new Map(),playing=new Set(),removing=new Map();
  const radioKey='ft.radio.live.token.'+role;let targetSignature='',selectedTarget='';
  const native=()=>role==='driver'?window.FastTripLocation:null;
  const nativeRunning=()=>{try{return !!native()?.radioRunning?.();}catch{return false;}};
+ const nativeTxSupported=()=>typeof native()?.radioStartTransmission==='function';
+ const nativeTxReady=()=>nativeTxSupported()&&nativeReady();
  const nativeReady=()=>{try{return !!native()?.radioReady?.();}catch{return false;}};
  function storedToken(){try{const id=native()?.radioIdentity?.();if(/^[0-9a-f-]{36}$/.test(id||''))return id;const v=sessionStorage.getItem(radioKey);if(/^[0-9a-f-]{36}$/.test(v||''))return v;}catch{}return null;}
  function rememberToken(v){try{if(v)sessionStorage.setItem(radioKey,v);else sessionStorage.removeItem(radioKey);}catch{}}
@@ -26,7 +28,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  const setStatus=t=>{status.textContent=t;try{onStatus?.(t);}catch{}};
  const choices=()=>[...peers.values()].filter(p=>p.ready&&(role==='driver'||target.value==='all'||target.value===p.id));
  function refresh(){
-  const txReady=active()&&choices().length>0;
+  const txReady=active()&&(nativeTxReady()||choices().length>0);
   const canRetry=role==='driver'&&can()&&!checking;
   mic.disabled=!wanted&&(checking||(!txReady&&!canRetry));
   retry.disabled=wanted||checking||!hasSession()||!navigator.onLine;
@@ -56,7 +58,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
   }}catch{}if(rx?.topic===p.topic)clearPlayback();
  }
  function stop(notice='Canal libre'){
-  ++run;wanted=false;talking=false;nativeTalking(false);clearTimeout(timer);timer=null;
+  ++run;wanted=false;talking=false;if(nativeTx){nativeTx=false;try{native()?.radioStopTransmission?.();}catch{}}nativeTalking(false);clearTimeout(timer);timer=null;
   if(processor){processor.onaudioprocess=null;try{processor.disconnect();}catch{}processor=null;}
   if(source){try{source.disconnect();}catch{}source=null;}
   if(mute){try{mute.disconnect();}catch{}mute=null;}
@@ -71,7 +73,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
   if([...target.options].some(o=>o.value===previous)&&previous)target.value=previous;else if(!previous&&list.length===1)target.value=list[0].id;else target.value='';
  }
  function offlineStatus(){return role==='driver'?(!navigator.onLine?'Radio sin Internet · reconexión automática':!eligible()?'Inicia tu jornada para usar FAST Radio':'Radio conectando…'):'Radio desconectada';}
- function idleStatus(){if(!wanted&&!checking){const connected=[...peers.values()].some(p=>p.ready);setStatus(issue||(active()?choices().length?'Radio en vivo · canal disponible':connected?'Radio en vivo · selecciona destinatario':(peers.size||removing.size)?(role==='driver'&&nativeReady()?'Recepción activa · reconectando canal para hablar…':'Radio conectada · estableciendo canal de voz…'):role==='driver'?'Radio conectada · esperando Administración':'Radio conectada · esperando conductores':offlineStatus()));}}
+ function idleStatus(){if(!wanted&&!checking){const connected=[...peers.values()].some(p=>p.ready);setStatus(issue||(active()?(nativeTxReady()||choices().length)?'Radio en vivo · canal disponible':connected?'Radio en vivo · selecciona destinatario':(peers.size||removing.size)?(role==='driver'&&nativeReady()?'Recepción activa · reconectando canal para hablar…':'Radio conectada · estableciendo canal de voz…'):role==='driver'?'Administración no conectada a la radio':'Radio conectada · esperando conductores':offlineStatus()));}}
  function validTopic(s){return typeof s==='string'&&/^ft-radio-live:[0-9a-f-]{36}:[0-9a-f-]{36}$/.test(s);}
  function receive(peer,p){
   if(!active()||!peer.ready||peers.get(peer.topic)!==peer||wanted||!soundOn||!ctx||ctx.state!=='running'||nativeReady())return;
@@ -105,7 +107,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
     updateTargets();refresh();idleStatus();
    });
   }
-  if(wanted&&tx.some(p=>!p.ready||!peers.has(p.topic)))stop('Canal interrumpido · micrófono cerrado.');
+  if(wanted&&!nativeTx&&tx.some(p=>!p.ready||!peers.has(p.topic)))stop('Canal interrumpido · micrófono cerrado.');
   updateTargets();refresh();
  }
  async function rpc(op,key=token){if(!key||!getClient())return null;const r=await getClient().rpc('ft_radio_live_peers',{p_token:key,p_op:op});if(r.error)throw Error(r.error.message);return r.data;}
@@ -149,8 +151,28 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
    catch{stop('Conexión de radio interrumpida');return;}
   }
  }
+ function nativeState(){
+  if(!nativeTx||!wanted)return;
+  if(!active()||document.hidden||!nativeReady()){stop('Canal interrumpido · micrófono cerrado');return;}
+  let state;try{state=native().radioTransmissionState();}catch{state='unavailable';}
+  if(state==='talking'){
+   if(!talking){talking=true;mic.textContent='🔴 Al aire · toca para cerrar';mic.style.background='#a62829';mic.style.color='#fff';setStatus('Transmitiendo voz en directo');}
+  }else if(state==='permission'){issue='Permite el micrófono y toca nuevamente para hablar.';stop(issue);}
+  else if(state==='unavailable'){issue='Micrófono no disponible. Comprueba el permiso o cierra otras aplicaciones.';stop(issue);}
+  else if(state==='channel'){stop('Canal no disponible · vuelve a intentar');}
+  else if(state==='idle'&&(talking||Date.now()-nativeTxStarted>2200)){stop(talking?'Canal libre':'No se abrió el micrófono · vuelve a intentar');}
+ }
+ function startNative(){
+  let state;try{state=native().radioStartTransmission(urgent.checked);}catch{state='unavailable';}
+  if(state==='permission'){issue='Autoriza el micrófono y toca nuevamente para hablar.';setStatus(issue);return;}
+  if(state!=='opening'&&state!=='talking'){setStatus('No se pudo abrir el micrófono · vuelve a intentar');return;}
+  nativeTx=true;nativeTxStarted=Date.now();wanted=true;talking=false;issue='';++run;clearPlayback();
+  mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();
+  timer=setTimeout(()=>stop('Canal libre · límite de seguridad alcanzado'),30000);
+ }
  async function start(){
   if(wanted||checking||!active()||document.hidden)return;
+  if(nativeTxReady()){startNative();return;}
   tx=choices();if(!tx.length){setStatus('No hay destinatario conectado');return;}
   if(!navigator.mediaDevices?.getUserMedia){setStatus('Micrófono no disponible');return;}
   wanted=true;nativeTalking(true);const g=++run;mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();clearPlayback();
@@ -177,7 +199,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
    timer=setTimeout(()=>stop('Canal libre · límite de seguridad alcanzado'),30000);
   }catch(e){if(g!==run)return;permissionVerified=false;issue=errText(e);stop(issue);}
  }
- mic.onclick=()=>{if(wanted)stop();else if(active()&&choices().length)void start();else if(role==='driver'&&can()){issue='';setStatus('Reconectando canal de transmisión…');void activateSound();for(const p of [...peers.values()])if(!p.ready)dropPeer(p);void poll();}};
+ mic.onclick=()=>{if(wanted)stop();else if(active()&&(nativeTxReady()||choices().length))void start();else if(role==='driver'&&can()){issue='';setStatus('Reconectando canal de transmisión…');void activateSound();for(const p of [...peers.values()])if(!p.ready)dropPeer(p);void poll();}};
  target.onchange=()=>{selectedTarget=target.value;refresh();idleStatus();};
  // Keep the session token across refresh, navigation and network interruptions.
  // Only end the lease when the user actually disconnects or loses authorization.
@@ -187,6 +209,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  addEventListener('online',()=>{void poll();});
  addEventListener('focus',()=>{if(!document.hidden)void poll();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(wanted)stop('Micrófono cerrado');}else void poll();});
+ if(nativeTxSupported())setInterval(nativeState,250);
  setInterval(()=>{if(wanted&&!active())stop('Canal interrumpido');void poll();},2500);
  void poll();
  return {poll,close,activateSound,requestMicrophonePermission,isTalking:()=>wanted,cancelRecording:()=>{if(wanted)stop('Micrófono cerrado');}};

@@ -14,7 +14,7 @@ body.ft-operational #ftHome{position:relative;flex:1;min-height:0;display:flex;f
 #ftHome #roleArea>button{min-height:44px;font-size:15px;margin:3px 0!important}
 #ftHome #roleArea>p:not(:empty){max-width:100%}
 #ftHome #roleArea .ft-feedback,#ftHome #roleArea .ft-operational-status{font-size:12px;line-height:1.25}
-#ftHome.ft-driving #ftDriverMapShell{order:2;display:flex;flex:1;flex-direction:column;min-height:0;gap:4px}
+#ftHome.ft-driving #ftDriverMapShell{order:3;display:flex;flex:1;flex-direction:column;min-height:0;gap:4px}
 #ftHome.ft-driving #ftDriverMapShell[hidden]{display:none!important}
 #ftHome #ftDriverMapHeading{font-size:15px!important;line-height:1.25;margin:0!important;text-align:left}
 #ftHome #ftDriverMap{flex:1;min-height:90px;height:auto!important}
@@ -25,10 +25,10 @@ body.ft-operational #ftHome{position:relative;flex:1;min-height:0;display:flex;f
 #ftHome #ftMapActions{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0}
 #ftHome #ftMapRadio{display:none}
 #ftHome #ftMapActions button{min-height:44px}
-#ftHome #ftPrimaryActions{order:2;flex-shrink:0;margin:0}
+#ftHome #ftPrimaryActions{order:3;flex-shrink:0;margin:0}
 #ftHome.ft-driving #ftPrimaryActions{display:none}
-#ftHome #ftRadioMount{order:3;flex-shrink:0;display:grid;grid-template-columns:1fr auto;gap:3px 6px;margin:0;padding:5px 7px;min-height:0;overflow:visible;position:static}
-#ftHome:not(.ft-driving) #ftRadioMount{margin-top:auto}
+#ftHome #ftRadioMount{order:2;flex-shrink:0;display:grid;grid-template-columns:1fr auto;gap:3px 6px;margin:0;padding:5px 7px;min-height:0;overflow:visible;position:static}
+#ftHome #ftRadioMount [data-radio-target]{display:none}
 #ftHome #ftRadioMount h3{display:none}
 #ftHome #ftRadioMount [data-radio-status]{grid-column:1/-1;margin:0;font-size:12px;line-height:1.25;text-align:left}
 #ftHome #ftRadioMount [data-radio-mic]{grid-column:1;min-height:44px!important;margin:0!important;padding:4px 7px;font-size:13px;width:100%;display:block}
