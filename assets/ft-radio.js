@@ -10,7 +10,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  const micCheck=role==='driver'?q('mic-check'):null;
  const target=el('select');target.setAttribute('aria-label','Destinatario de radio');q('target').append(target);
  if(role==='driver'){target.hidden=true;q('target').append(el('p','Canal: Administración'));}
- let nativeTx=false,nativeTxStarted=0;let token=null,authorized=false,pollBusy=false,lastPoll=0,pageClosed=false,checking=false,permissionVerified=false,issue='',wanted=false,talking=false,run=0,stream=null,source=null,processor=null,mute=null,ctx=null,soundOn=false,timer=null,turnId=null,seq=0,tx=[],rx=null,rxTimer=null,playAt=0;
+ let nativeTx=false,nativeTxStarted=0,probeGeneration=0,probeTimer=null,diagLoaded=false,diagChain=Promise.resolve();let token=null,authorized=false,pollBusy=false,lastPoll=0,pageClosed=false,checking=false,permissionVerified=false,issue='',wanted=false,talking=false,run=0,stream=null,source=null,processor=null,mute=null,ctx=null,soundOn=false,timer=null,turnId=null,seq=0,tx=[],rx=null,rxTimer=null,playAt=0;
  const peers=new Map(),playing=new Set(),removing=new Map();
  const radioKey='ft.radio.live.token.'+role;let targetSignature='',selectedTarget='';
  const native=()=>role==='driver'?window.FastTripLocation:null;
@@ -25,16 +25,24 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  const hasSession=()=>eligible()&&!!getClient();
  const can=()=>!pageClosed&&navigator.onLine&&hasSession();
  const active=()=>authorized&&can()&&Date.now()-lastPoll<(role==='admin'&&!wanted?75000:10000);
+ const diagnostic=stage=>{
+  if(role!=='driver'||!token||!getClient())return;
+  const key=token;let version='web';try{version=window.FastTripAppVersion?.installed?.()||'web';}catch{}
+  if(!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version))version='web';
+  // Only bounded states and installed version; never voice or recording.
+  diagChain=diagChain.catch(()=>{}).then(()=>getClient()?.rpc('ft_radio_diagnostic',{p_token:key,p_stage:stage,p_version:version})).catch(()=>{});
+ };
+ const canNative=()=>role==='driver'&&can()&&nativeTxReady();
  const setStatus=t=>{status.textContent=t;try{onStatus?.(t);}catch{}};
  const choices=()=>[...peers.values()].filter(p=>p.ready&&(role==='driver'||target.value==='all'||target.value===p.id));
  function refresh(){
-  const txReady=active()&&(nativeTxReady()||choices().length>0);
+  const txReady=canNative()||active()&&choices().length>0;
   const canRetry=role==='driver'&&can()&&!checking;
-  mic.disabled=!wanted&&(checking||(!txReady&&!canRetry));
+  mic.disabled=role==='driver'?false:!wanted&&(checking||!txReady);
   retry.disabled=wanted||checking||!hasSession()||!navigator.onLine;
   if(micCheck){micCheck.disabled=wanted||checking||!hasSession();micCheck.textContent=checking?'Comprobando micrófono…':permissionVerified?'Micrófono habilitado · comprobar nuevamente':'Verificar permiso del micrófono';}
   target.disabled=wanted;urgent.disabled=wanted;
-  if(!wanted&&!checking){mic.textContent=txReady?'🎙 Toca para hablar en vivo':canRetry?'↻ Reconectar canal para hablar':'🎙 Toca para hablar en vivo';mic.style.background='#e6be5d';mic.style.color='#111';mic.setAttribute('aria-pressed','false');}
+  if(!wanted){mic.textContent=role!=='driver'?'🎙 Toca para hablar en vivo':checking?'🎙 Cancelar comprobación':txReady?'🎙 Toca para hablar en vivo':!hasSession()?'🎙 FAST Radio · inicia tu jornada':canRetry?'↻ Reconectar canal para hablar':'🎙 FAST Radio · sin Internet';mic.style.background='#e6be5d';mic.style.color='#111';mic.setAttribute('aria-pressed','false');}
  }
  function errText(e){if(['NotAllowedError','SecurityError'].includes(e?.name))return 'Permiso de micrófono denegado. Habilítalo en Ajustes de la aplicación.';
   if(['NotReadableError','TrackStartError','AbortError'].includes(e?.name))return 'Micrófono ocupado o no disponible. Cierra otras aplicaciones que lo usen.';
@@ -58,6 +66,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
   }}catch{}if(rx?.topic===p.topic)clearPlayback();
  }
  function stop(notice='Canal libre'){
+  if(wanted&&notice==='Canal libre')diagnostic('stopped');
   ++run;wanted=false;talking=false;if(nativeTx){nativeTx=false;try{native()?.radioStopTransmission?.();}catch{}}nativeTalking(false);clearTimeout(timer);timer=null;
   if(processor){processor.onaudioprocess=null;try{processor.disconnect();}catch{}processor=null;}
   if(source){try{source.disconnect();}catch{}source=null;}
@@ -112,7 +121,7 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  }
  async function rpc(op,key=token){if(!key||!getClient())return null;const r=await getClient().rpc('ft_radio_live_peers',{p_token:key,p_op:op});if(r.error)throw Error(r.error.message);return r.data;}
  async function close(){
-  const old=token;token=null;rememberToken(null);try{native()?.radioStop?.();}catch{}authorized=false;lastPoll=0;stop('Radio desconectada');clearPlayback();
+  const old=token;token=null;diagLoaded=false;cancelProbe();rememberToken(null);try{native()?.radioStop?.();}catch{}authorized=false;lastPoll=0;stop('Radio desconectada');clearPlayback();
   for(const p of [...peers.values()])dropPeer(p);updateTargets();refresh();permissionVerified=false;issue='';
   if(old)try{await rpc('close',old);}catch{}
  }
@@ -128,24 +137,25 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
    if(!token){token=storedToken()||crypto.randomUUID();rememberToken(token);}const key=token,data=await rpc('poll',key);
    if(key!==token||!can())return;
    authorized=!!data?.active;lastPoll=authorized?Date.now():0;
-   if(!authorized){stop('Radio reconectando · verificando jornada y sesión…');clearPlayback();for(const p of [...peers.values()])dropPeer(p);updateTargets();return;}
-   syncPeers(data.peers);if(role==='driver'){try{native()?.radioConnect?.(key);if(nativeReady())sound.textContent='Sonido habilitado · radio de jornada';else if(nativeRunning())sound.textContent='Radio de jornada · conectando';}catch{}}idleStatus();
-  }catch(e){authorized=false;lastPoll=0;stop('Radio sin conexión · reintentando');clearPlayback();for(const p of [...peers.values()])dropPeer(p);updateTargets();}
+   if(!authorized){if(!nativeTx||!canNative())stop('Radio reconectando · verificando jornada y sesión…');clearPlayback();for(const p of [...peers.values()])dropPeer(p);updateTargets();return;}
+   if(!diagLoaded){diagLoaded=true;diagnostic('loaded');}syncPeers(data.peers);if(role==='driver'){try{native()?.radioConnect?.(key);if(nativeReady())sound.textContent='Sonido habilitado · radio de jornada';else if(nativeRunning())sound.textContent='Radio de jornada · conectando';}catch{}}idleStatus();
+  }catch(e){authorized=false;lastPoll=0;if(!nativeTx||!canNative())stop('Radio sin conexión · reintentando');clearPlayback();for(const p of [...peers.values()])dropPeer(p);updateTargets();}
   finally{pollBusy=false;refresh();}
  }
+ function cancelProbe(){++probeGeneration;clearTimeout(probeTimer);probeTimer=null;checking=false;refresh();}
  async function requestMicrophonePermission(){
   if(permissionVerified||checking||wanted||!can()||document.hidden)return;
   if(!navigator.mediaDevices?.getUserMedia){issue='Micrófono no disponible.';setStatus(issue);return;}
-  checking=true;refresh();setStatus('Solicitando permiso de micrófono…');let input;const g=run;
-  try{input=await navigator.mediaDevices.getUserMedia({audio:true,video:false});if(g!==run||!can())return;permissionVerified=true;issue='';setStatus('Micrófono habilitado. Toca para hablar en vivo.');}
-  catch(e){if(g===run&&can()){permissionVerified=false;issue=errText(e);setStatus(issue);}}
-  finally{if(input)input.getTracks().forEach(t=>t.stop());checking=false;refresh();}
+  checking=true;refresh();setStatus('Solicitando permiso de micrófono…');let input;const g=++probeGeneration;probeTimer=setTimeout(()=>{if(g===probeGeneration){cancelProbe();issue='La comprobación del micrófono tardó demasiado. Toca el botón para hablar.';setStatus(issue);diagnostic('permission_timeout');}},8000);
+  try{input=await navigator.mediaDevices.getUserMedia({audio:true,video:false});if(g!==probeGeneration||!can())return;permissionVerified=true;issue='';setStatus('Micrófono habilitado. Toca para hablar en vivo.');}
+  catch(e){if(g===probeGeneration&&can()){permissionVerified=false;issue=errText(e);setStatus(issue);}}
+  finally{if(input)input.getTracks().forEach(t=>t.stop());if(g===probeGeneration)cancelProbe();}
  }
  function send(frame){
   if(!wanted||!talking||!active()||document.hidden){stop('Canal cerrado');return;}
   if(!tx.length||tx.some(p=>!p.ready||peers.get(p.topic)!==p)){stop('Canal desconectado');return;}
   let data='';for(let i=0;i<frame.length;i++){const v=frame[i];data+=String.fromCharCode(v&255,(v>>8)&255);}
-  const payload={turn:turnId,seq:seq++,priority:urgent.checked,sender:role,data:btoa(data)};
+  const payload={turn:turnId,seq:seq++,priority:urgent.checked,sender:role,data:btoa(data)};if(payload.seq===0)diagnostic('web_frame');
   for(const p of tx){
    try{void p.channel.send({type:'broadcast',event:'ft_voice',payload}).then(result=>{if(result!=='ok'&&wanted&&turnId===payload.turn)stop('Conexión de radio interrumpida');}).catch(()=>{if(wanted&&turnId===payload.turn)stop('Conexión de radio interrumpida');});}
    catch{stop('Conexión de radio interrumpida');return;}
@@ -153,32 +163,35 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  }
  function nativeState(){
   if(!nativeTx||!wanted)return;
-  if(!active()||document.hidden||!nativeReady()){stop('Canal interrumpido · micrófono cerrado');return;}
+  if(!canNative()||document.hidden){diagnostic('native_channel');stop('Canal interrumpido · micrófono cerrado');return;}
   let state;try{state=native().radioTransmissionState();}catch{state='unavailable';}
+  if(!talking&&Date.now()-nativeTxStarted<500&&state!=='talking')return;
   if(state==='talking'){
-   if(!talking){talking=true;mic.textContent='🔴 Al aire · toca para cerrar';mic.style.background='#a62829';mic.style.color='#fff';setStatus('Transmitiendo voz en directo');}
-  }else if(state==='permission'){issue='Permite el micrófono y toca nuevamente para hablar.';stop(issue);}
-  else if(state==='unavailable'){issue='Micrófono no disponible. Comprueba el permiso o cierra otras aplicaciones.';stop(issue);}
-  else if(state==='channel'){stop('Canal no disponible · vuelve a intentar');}
-  else if(state==='idle'&&(talking||Date.now()-nativeTxStarted>2200)){stop(talking?'Canal libre':'No se abrió el micrófono · vuelve a intentar');}
+   if(!talking){diagnostic('native_talking');talking=true;mic.textContent='🔴 Al aire · toca para cerrar';mic.style.background='#a62829';mic.style.color='#fff';setStatus('Transmitiendo voz en directo');}
+  }else if(state==='permission'){diagnostic('native_permission');issue='Permite el micrófono y toca nuevamente para hablar.';stop(issue);}
+  else if(state==='unavailable'){diagnostic('native_unavailable');issue='Micrófono no disponible. Comprueba el permiso o cierra otras aplicaciones.';stop(issue);}
+  else if(state==='channel'){diagnostic('native_channel');stop('Canal no disponible · vuelve a intentar');}
+  else if(state==='idle'&&(talking||Date.now()-nativeTxStarted>4000)){diagnostic('native_idle');stop(talking?'Canal libre':'No se abrió el micrófono · vuelve a intentar');}
  }
  function startNative(){
   let state;try{state=native().radioStartTransmission(urgent.checked);}catch{state='unavailable';}
-  if(state==='permission'){issue='Autoriza el micrófono y toca nuevamente para hablar.';setStatus(issue);return;}
-  if(state!=='opening'&&state!=='talking'){setStatus('No se pudo abrir el micrófono · vuelve a intentar');return;}
-  nativeTx=true;nativeTxStarted=Date.now();wanted=true;talking=false;issue='';++run;clearPlayback();
-  mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();
+  if(state==='permission'){diagnostic('native_permission');issue='Autoriza el micrófono y toca nuevamente para hablar.';setStatus(issue);return;}
+  if(state!=='opening'&&state!=='talking'){diagnostic('native_unavailable');setStatus('No se pudo abrir el micrófono · vuelve a intentar');return;}
+  diagnostic('native_opening');nativeTx=true;nativeTxStarted=Date.now();wanted=true;talking=false;issue='';++run;clearPlayback();
+  mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');setStatus('Abriendo micrófono de Android…');refresh();
   timer=setTimeout(()=>stop('Canal libre · límite de seguridad alcanzado'),30000);
  }
  async function start(){
-  if(wanted||checking||!active()||document.hidden)return;
-  if(nativeTxReady()){startNative();return;}
+  if(wanted||checking||document.hidden)return;
+  if(canNative()){startNative();return;}
+  if(!active())return;
   tx=choices();if(!tx.length){setStatus('No hay destinatario conectado');return;}
-  if(!navigator.mediaDevices?.getUserMedia){setStatus('Micrófono no disponible');return;}
-  wanted=true;nativeTalking(true);const g=++run;mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();clearPlayback();
+  if(!navigator.mediaDevices?.getUserMedia){diagnostic('no_microphone');setStatus('Micrófono no disponible');return;}
+  diagnostic('web_opening');wanted=true;nativeTalking(true);const g=++run;mic.textContent='🎙 Abriendo micrófono… · toca para cancelar';mic.setAttribute('aria-pressed','true');refresh();clearPlayback();
   try{
    // Ask for microphone directly on the button gesture before awaiting audio unlock.
    const inputPromise=navigator.mediaDevices.getUserMedia({audio:true,video:false});
+   timer=setTimeout(()=>{if(g===run&&wanted&&!talking){diagnostic('permission_timeout');stop('El micrófono no respondió · toca nuevamente');}},10000);
    const audioPromise=unlock();audioPromise.catch(()=>{});
    const input=await inputPromise;
    try{await audioPromise;}catch(e){input.getTracks().forEach(t=>t.stop());throw e;}
@@ -195,11 +208,22 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
     }
    };
    source.connect(processor);processor.connect(mute);mute.connect(ctx.destination);
-   talking=true;mic.textContent='🔴 Al aire · toca para cerrar';mic.style.background='#a62829';mic.style.color='#fff';setStatus('Transmitiendo voz en directo');
+   clearTimeout(timer);diagnostic('web_talking');talking=true;mic.textContent='🔴 Al aire · toca para cerrar';mic.style.background='#a62829';mic.style.color='#fff';setStatus('Transmitiendo voz en directo');
    timer=setTimeout(()=>stop('Canal libre · límite de seguridad alcanzado'),30000);
-  }catch(e){if(g!==run)return;permissionVerified=false;issue=errText(e);stop(issue);}
+  }catch(e){if(g!==run)return;diagnostic('web_error');permissionVerified=false;issue=errText(e);stop(issue);}
  }
- mic.onclick=()=>{if(wanted)stop();else if(active()&&(nativeTxReady()||choices().length))void start();else if(role==='driver'&&can()){issue='';setStatus('Reconectando canal de transmisión…');void activateSound();for(const p of [...peers.values()])if(!p.ready)dropPeer(p);void poll();}};
+ function toggleTalk(){
+  if(wanted){stop();return;}
+  diagnostic('press');
+  if(checking){diagnostic('checking_cancelled');cancelProbe();}
+  if(role==='driver'){
+   if(!hasSession()){diagnostic('not_eligible');setStatus('Inicia tu jornada para hablar por FAST Radio');return;}
+   if(!navigator.onLine){diagnostic('offline');setStatus('Sin Internet · vuelve a intentar');return;}
+  }
+  if(canNative()||active()&&choices().length){void start();return;}
+  if(role==='driver'&&can()){diagnostic('reconnect');issue='';setStatus('Reconectando canal de transmisión…');void activateSound();for(const p of [...peers.values()])if(!p.ready)dropPeer(p);void poll();}
+ }
+ mic.onclick=toggleTalk;
  target.onchange=()=>{selectedTarget=target.value;refresh();idleStatus();};
  // Keep the session token across refresh, navigation and network interruptions.
  // Only end the lease when the user actually disconnects or loses authorization.
@@ -208,10 +232,10 @@ window.FTRadio=function mount({root,role,getClient,eligible,onStatus}){
  addEventListener('offline',()=>{suspendWeb();idleStatus();});
  addEventListener('online',()=>{void poll();});
  addEventListener('focus',()=>{if(!document.hidden)void poll();});
- document.addEventListener('visibilitychange',()=>{if(document.hidden){if(wanted)stop('Micrófono cerrado');}else void poll();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(wanted)stop('Micrófono cerrado');if(checking)cancelProbe();}else void poll();});
  if(nativeTxSupported())setInterval(nativeState,250);
- setInterval(()=>{if(wanted&&!active())stop('Canal interrumpido');void poll();},2500);
+ setInterval(()=>{if(wanted&&!(nativeTx?canNative():active()))stop('Canal interrumpido');void poll();},2500);
  void poll();
- return {poll,close,activateSound,requestMicrophonePermission,isTalking:()=>wanted,cancelRecording:()=>{if(wanted)stop('Micrófono cerrado');}};
+ return {poll,close,toggleTalk,activateSound,requestMicrophonePermission,isTalking:()=>wanted,cancelRecording:()=>{if(wanted)stop('Micrófono cerrado');}};
 };
 })();
