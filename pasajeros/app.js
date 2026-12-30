@@ -11,7 +11,7 @@ let teenRequests=[];
 let journeyKey='';
 let submittingTrip=false;
 let client,currentUser=null,profile=null,recovering=false,trips=[],cancelRequests=[],loading=false,poll=null,pickup=null,action=null,lastRender='',activeScreen='welcome';
-function screen(id){document.body.classList.toggle('ft-passenger-operational',id==='tripPanel');if(id!=='registration')passengerFlow.stopCamera();if(id==='registration'&&!passengerExperience.hasAcceptedTerms())id='terms';activeScreen=id;for(const name of ['welcome','terms','access','activate','registration','registrationPending','guide','daroWelcome','reset','tripPanel','playTest'])$(name)?.classList.toggle('hidden',name!==id);window.scrollTo(0,0);}
+function screen(id){document.body.classList.toggle('ft-passenger-operational',id==='tripPanel');if(id!=='registration')passengerFlow.stopCamera();if(id==='registration'&&!passengerExperience.hasAcceptedTerms())id='terms';activeScreen=id;for(const name of ['welcome','terms','access','activate','registration','registrationPending','guide','reset','tripPanel','playTest'])$(name)?.classList.toggle('hidden',name!==id);window.scrollTo(0,0);}
 function tab(id){document.querySelectorAll('.tab-content').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('[data-tab]').forEach(x=>{if(x.dataset.tab===id)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});if(id==='history')for(const view of tripTracking.values())updateTripTracking(view);}
 function whatsapp(text){return 'https://wa.me/593963171259?text='+encodeURIComponent(text);}
 function errorText(error){if(!navigator.onLine)return 'Sin conexión. Revisa tu señal e intenta nuevamente.';if(error?.code==='23505')return 'Esta solicitud ya está registrada. Actualiza el estado antes de intentar otra vez.';return 'No pudimos completar la operación. Intenta nuevamente o contacta a DARO.';}
@@ -35,7 +35,6 @@ async function checkPassenger(showWelcome=false){
  message('greeting','HOLA, '+(profile.full_name||'PASAJERO').split(' ')[0].toUpperCase());
  message('profileName',profile.full_name);message('profilePhone',profile.phone||'Teléfono por confirmar con DARO');
  const photo=$('passengerCorporatePhoto');if(photo){photo.hidden=true;photo.removeAttribute('src');if(!isPlayTest){const uid=currentUser.id;void client.from('ft_passenger_brand_photos').select('image_data_url').eq('passenger_id',uid).maybeSingle().then(r=>{if(currentUser?.id===uid&&!r.error&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.data?.image_data_url||'')){photo.src=r.data.image_data_url;photo.hidden=false;}}).catch(()=>{});}}
- if(showWelcome&&!isPlayTest)window.showFastTripWelcome?.();
  if(!await passengerFlow.afterApprovedLogin({skipGuide:isPlayTest}))return false;screen('tripPanel');if(!poll)poll=setInterval(()=>{if(activeScreen==='tripPanel'&&(!document.hidden||!window.FastTripPassenger?.running()))void loadTrips();},tripRefreshInterval());return true;
 }
 function tripRefreshInterval(){return 5000;}
