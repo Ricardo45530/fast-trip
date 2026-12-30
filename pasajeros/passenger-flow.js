@@ -79,11 +79,9 @@ const passengerFlow=(()=>{
   if(preferencesUser!==currentUser.id){const r=await client.from('passenger_preferences').select('*').eq('user_id',currentUser.id).maybeSingle();if(r.error)throw r.error;preferences=r.data||{};preferencesUser=currentUser.id;sessionStarted=storage.get('fasttrip.session.'+currentUser.id,0)||Date.parse(currentUser.last_sign_in_at)||Date.now();}
   updateMuteLabel();
   if(!skipGuide&&!preferences.guide_accepted_at){fillContacts('guideContact');screen('guide');return false;}
-  if(!skipGuide&&!preferences.welcome_seen_at){screen('daroWelcome');el('daroWelcomeVideo').muted=!!preferences.voice_muted;return false;}
   void loadWeather();return true;
  }
- el('guideForm').onsubmit=async event=>{event.preventDefault();const btn=el('guideSubmit');btn.disabled=true;try{if(!el('guideConsent').checked)throw new Error('Lee y acepta las indicaciones antes de continuar.');await savePreferences({...contactPayload('guideContact'),guide_accepted_at:new Date().toISOString()});screen('daroWelcome');el('daroWelcomeVideo').muted=!!preferences.voice_muted;}catch(e){message('guideMessage',e.message||errorText(e));}finally{btn.disabled=false;}};
- el('finishWelcome').onclick=async()=>{el('finishWelcome').disabled=true;try{await savePreferences({welcome_seen_at:new Date().toISOString()});el('daroWelcomeVideo').pause();if(await checkPassenger())await loadTrips();}catch(e){message('welcomeMessage',errorText(e));}finally{el('finishWelcome').disabled=false;}};
+ el('guideForm').onsubmit=async event=>{event.preventDefault();const btn=el('guideSubmit');btn.disabled=true;try{if(!el('guideConsent').checked)throw new Error('Lee y acepta las indicaciones antes de continuar.');await savePreferences({...contactPayload('guideContact'),guide_accepted_at:new Date().toISOString()});if(await checkPassenger())await loadTrips();}catch(e){message('guideMessage',e.message||errorText(e));}finally{btn.disabled=false;}};
  el('editContacts').onclick=()=>{fillContacts('editContact');message('contactsMessage','');el('contactsDialog').showModal();};
  el('closeContacts').onclick=()=>el('contactsDialog').close();
  el('contactsForm').onsubmit=async event=>{event.preventDefault();const b=event.currentTarget.querySelector('button');b.disabled=true;try{await savePreferences(contactPayload('editContact'));el('contactsDialog').close();}catch(e){message('contactsMessage',e.message||errorText(e));}finally{b.disabled=false;}};
@@ -98,7 +96,7 @@ const passengerFlow=(()=>{
  }
  el('closeShare').onclick=()=>el('shareDialog').close();
  function updateMuteLabel(){el('toggleVoice').textContent=preferences?.voice_muted?'Activar voz':'Silenciar voz';el('toggleVoice').setAttribute('aria-pressed',String(!!preferences?.voice_muted));}
- el('toggleVoice').onclick=async()=>{const muted=!preferences?.voice_muted;playedAudio.pause();stopWeatherSpeech();el('daroWelcomeVideo').muted=muted;try{await savePreferences({voice_muted:muted});updateMuteLabel();}catch(e){message('weatherMessage','No se pudo guardar tu preferencia. Intenta nuevamente.');}};
+ el('toggleVoice').onclick=async()=>{const muted=!preferences?.voice_muted;playedAudio.pause();stopWeatherSpeech();try{await savePreferences({voice_muted:muted});updateMuteLabel();}catch(e){message('weatherMessage','No se pudo guardar tu preferencia. Intenta nuevamente.');}};
  async function play(source,explicit=false){if(preferences?.voice_muted&&!explicit)return;stopWeatherSpeech();playedAudio.pause();playedAudio.src=source;try{await playedAudio.play();}catch{message('weatherMessage','Pulsa «Escuchar» para permitir el audio en este dispositivo.');}}
  function notice(text,audioFile,eventKey){latestNotice={text,audioFile,eventKey};message('tripNoticeText',text);el('tripNotice').classList.remove('hidden');if(eventKey&&window.FastTripPassenger?.announce){window.FastTripPassenger.announce(eventKey,text);return;}if(eventKey){window.FTTripVoice?.announce(eventKey,text,audioFile?'./media/'+audioFile:null);return;}if(audioFile)void play('./media/'+audioFile);}
  el('replayNotice').onclick=()=>{if(latestNotice)window.FTTripVoice?.replay(latestNotice.text,latestNotice.audioFile?'./media/'+latestNotice.audioFile:null);};
@@ -238,7 +236,7 @@ const passengerFlow=(()=>{
  }
  async function expireSession(){if(!client||!currentUser)return false;playedAudio.pause();const r=await client.auth.signOut({scope:'local'});if(r.error){message('syncStatus','No se pudo cerrar la sesión. Se volverá a intentar.');return false;}reset();currentUser=null;profile=null;stopPolling();screen('access');message('accessMessage','Tu sesión se cerró 10 minutos después de finalizar el viaje. Ingresa para solicitar otro.');return true;}
  function loggedIn(user){sessionStarted=Date.now();storage.set('fasttrip.session.'+user.id,sessionStarted);preferences=null;preferencesUser=null;}
- function reset(){stopCamera();pickup=null;clearPickupSearch();originInput.value='';clearDestination();destinationInput.value='';if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;preferences=null;preferencesUser=null;sessionStarted=0;playedAudio.pause();tripDetails.clear();weather=null;weatherLoaded=0;weatherLoading=null;stopWeatherSpeech();prepareWeatherAudio(null);el('daroWelcomeVideo').pause();el('tripNotice').classList.add('hidden');}
+ function reset(){stopCamera();pickup=null;clearPickupSearch();originInput.value='';clearDestination();destinationInput.value='';if(expiryTimer)clearTimeout(expiryTimer);expiryTimer=null;preferences=null;preferencesUser=null;sessionStarted=0;playedAudio.pause();tripDetails.clear();weather=null;weatherLoaded=0;weatherLoading=null;stopWeatherSpeech();prepareWeatherAudio(null);el('tripNotice').classList.add('hidden');}
  const destinationInput=el('destination'),destinationResults=el('destinationResults');
  let destinationMap=null,destinationMarker=null,destinationSearch=null,googleDestinationMap=null,googleDestinationMarker=null;
  const destinationText=()=>destinationInput.value.trim();
