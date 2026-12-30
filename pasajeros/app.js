@@ -276,7 +276,7 @@ $('tripForm').onsubmit=async e=>{
 $('registrationForm').onsubmit=passengerFlow.submitRegistration;
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();if(!client){message('accessMessage','No se pudo conectar. Recarga la app e intenta nuevamente.');return;}$('loginSubmit').disabled=true;message('accessMessage','Verificando tu cuenta…');
- try{const r=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});$('password').value='';if(r.error){message('accessMessage','No pudimos iniciar sesión. Revisa tus datos o recupera tu contraseña.');return;}message('accessMessage','');passengerFlow.loggedIn(r.data.user);if(await checkPassenger(true))await loadTrips();}catch(err){message('accessMessage',errorText(err));}finally{$('loginSubmit').disabled=false;}
+ try{const r=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});$('password').value='';if(r.error){message('accessMessage',r.error.code==='email_not_confirmed'?'Tu acceso aún no está confirmado. Abre el último enlace de activación que recibiste por WhatsApp o solicita uno nuevo a Administración.':'No pudimos iniciar sesión. Revisa tus datos o elige «Recuperar o crear contraseña».');return;}message('accessMessage','');passengerFlow.loggedIn(r.data.user);if(await checkPassenger(true))await loadTrips();}catch(err){message('accessMessage',errorText(err));}finally{$('loginSubmit').disabled=false;}
 };
 async function passwordLink(email, button, statusId){
  if(!client){message(statusId,'No se pudo conectar. Vuelve a abrir la app e inténtalo de nuevo.');return;}
@@ -293,6 +293,11 @@ async function passwordLink(email, button, statusId){
  }finally{button.disabled=false;}
 }
 let activationToken=null, activationClient=null, activationVerified=false;
+const ACTIVATION_KEY='ft-passenger-pending-activation';
+function clearActivationToken(){try{sessionStorage.removeItem(ACTIVATION_KEY);}catch{}}
+function saveActivationToken(token){try{sessionStorage.setItem(ACTIVATION_KEY,JSON.stringify({token,until:Date.now()+30*60*1000}));}catch{}}
+function restoreActivationToken(){try{const saved=JSON.parse(sessionStorage.getItem(ACTIVATION_KEY)||'null');if(saved?.until>Date.now()&&/^[0-9a-f]{56,64}$/.test(saved.token))return saved.token;clearActivationToken();}catch{}return null;}
+function offerActivationRecovery(text){$('activationForm').classList.add('hidden');$('activationRecovery')?.classList.remove('hidden');message('activationMessage',text);}
 $('activationForm').onsubmit=async event=>{
  event.preventDefault();
  if(!activationClient||(!activationToken&&!activationVerified))return;
@@ -311,6 +316,7 @@ $('activationForm').onsubmit=async event=>{
    if(!verification.data?.session)throw new Error('No se pudo comprobar el acceso.');
    activationVerified=true;
    activationToken=null;
+   clearActivationToken();
   }
   const saved=await activationClient.auth.updateUser({password});
   if(saved.error)throw saved.error;
@@ -323,8 +329,8 @@ $('activationForm').onsubmit=async event=>{
  }catch(error){
   if(error.code==='otp_expired'||error.code==='otp_disabled'){
    activationToken=null;
-   form.classList.add('hidden');
-   message('activationMessage','Este enlace venció o ya se usó. Pide otro por WhatsApp a Administración.');
+   clearActivationToken();
+   offerActivationRecovery('Este enlace venció o ya se usó. Solicita un nuevo enlace o recupera tu contraseña.');
   }else{
    message('activationMessage',error.code==='weak_password'?error.message:errorText(error));
   }
@@ -374,7 +380,7 @@ $('showPassword').onclick=()=>{const show=$('password').type==='password';$('pas
 $('recoverBtn').onclick=()=>passwordLink($('email'),$('recoverBtn'),'accessMessage');$('refreshBtn').onclick=()=>loadTrips();
 $('logoutBtn').onclick=async()=>{if(!client)return;const r=await client.auth.signOut();if(r.error){message('syncStatus',errorText(r.error));return;}passengerFlow.reset();currentUser=null;profile=null;pickup=null;passengerExperience.sessionUser=null;stopPolling();screen('access');};
 for(const a of document.querySelectorAll('[data-wa]')){a.href=whatsapp(a.dataset.wa);a.target='_blank';a.rel='noopener noreferrer';}
-for(const b of document.querySelectorAll('[data-screen]'))b.onclick=()=>screen(b.dataset.screen);
+for(const b of document.querySelectorAll('[data-screen]'))b.onclick=()=>{if(activeScreen==='activate'){clearActivationToken();activationToken=null;}screen(b.dataset.screen);};
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{tab(b.dataset.tab);if(b.dataset.tab==='history')void loadTrips();};
 window.addEventListener('online',()=>{connection();if(currentUser)void loadTrips();});window.addEventListener('offline',connection);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser)void loadTrips();});
 async function init(){
@@ -383,6 +389,7 @@ async function init(){
  screen(initialScreen);
  connection();
  if(!window.supabase){message('connection','No se pudo conectar con FAST TRIP. Revisa tu conexión y vuelve a abrir la app.');$('connection').classList.remove('hidden');return;}
+ if(initialScreen!=='activate')clearActivationToken();
  const isPlayTestLink=q.has('prueba');
  const passwordLinkError=h.has('error_code')||q.has('error_code');
  recovering=['recovery','invite'].includes(h.get('type'))&&h.has('access_token')&&h.has('refresh_token');
@@ -390,16 +397,17 @@ async function init(){
  if(isPlayTestLink)auth.storageKey='fast-trip-google-play-passenger-session';
  client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth});
  if(initialScreen==='activate'){
-  const token=h.get('clave');
+  const token=h.has('clave')?h.get('clave'):restoreActivationToken();
   if(token&&/^[0-9a-f]{56,64}$/.test(token)){
    activationToken=token;
+   if(h.has('clave'))saveActivationToken(token);
    activationClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{
     storageKey:'fast-trip-passenger-activation',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false
    }});
    history.replaceState({},'',location.pathname+location.search);
   }else{
-   $('activationForm').classList.add('hidden');
-   message('activationMessage','Abre el enlace personal que recibiste por WhatsApp para crear tu contraseña.');
+   clearActivationToken();
+   offerActivationRecovery('Abre el enlace personal que recibiste por WhatsApp. Si ya no funciona, solicita otro o recupera tu contraseña.');
   }
   return;
  }
